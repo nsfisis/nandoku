@@ -1,0 +1,366 @@
+diff --git a/Makefile b/Makefile
+index ea8c672..5d3addc 100644
+--- a/Makefile
++++ b/Makefile
+@@ -134,6 +134,7 @@ ELC_SRCS := \
+ 	lazy.c \
+ 	lua.c \
+ 	ll.c \
++	magi.c \
+ 	lol.c \
+ 	mcfunction.c \
+ 	oct.c \
+@@ -540,6 +541,14 @@ TARGET := ps
+ RUNNER := gsnd -q -dBATCH --
+ include target.mk
+ 
++TARGET := magi
++RUNNER := tools/runmagi.sh
++TOOL := ruby
++# The backend does not wrap integers to 24 bits.
++TEST_FILTER := out/24_cmp.c.eir.magi out/24_cmp2.c.eir.magi out/24_muldiv.c.eir.magi out/24_mem.eir.magi out/8cc.c.eir.magi out/elc.c.eir.magi out/dump_ir.c.eir.magi out/eli.c.eir.magi
++include target.mk
++$(OUT.eir.magi.out): tools/runmagi.sh
++
+ TARGET := lua
+ RUNNER := lua
+ CAN_BUILD := $(shell lua -v 2>&1 | perl -ne 'print /^Lua (\d+)\.(\d+)/ && ($$1 >= 5 && $$2 >= 3) ? 1 : 0')
+diff --git a/target/elc.c b/target/elc.c
+index e823f93..a9fec01 100644
+--- a/target/elc.c
++++ b/target/elc.c
+@@ -37,6 +37,7 @@ void target_kx(Module* module);
+ void target_lam(Module* module);
+ void target_lazy(Module* module);
+ void target_lua(Module* module);
++void target_magi(Module* module);
+ void target_ll(Module* module);
+ void target_lol(Module* module);
+ void target_mcfunction(Module* module);
+@@ -111,6 +112,7 @@ static target_func_t get_target_func(const char* ext) {
+   if (!strcmp(ext, "lam")) return target_lam;
+   if (!strcmp(ext, "lazy")) return target_lazy;
+   if (!strcmp(ext, "lua")) return target_lua;
++  if (!strcmp(ext, "magi")) return target_magi;
+   if (!strcmp(ext, "ll")) return target_ll;
+   if (!strcmp(ext, "lol")) return target_lol;
+   if (!strcmp(ext, "mcfunction")) return target_mcfunction;
+diff --git a/target/magi.c b/target/magi.c
+new file mode 100644
+index 0000000..bb52468
+--- /dev/null
++++ b/target/magi.c
+@@ -0,0 +1,300 @@
++// MAGI backend.
++//
++// MAGI is a stack language run by three machines that vote on the next
++// program counter (see remarks.markdown of the entry this backend belongs
++// to). Writing the raw two-column source by hand is impractical, so this
++// backend emits "MAGI assembly" (.masm): one instruction per line for a
++// plain stack machine whose three copies are kept in lockstep. tools/asm.rb
++// of the MAGI distribution turns it into the final program.
++//
++// Machine model
++//   The MAGI stack holds, from the bottom:
++//
++//     0  mem[MAGI_MEM-1] ... mem[0]  -D D  C B BP SP D A
++//
++//   The 0 at the very bottom is a marker used by comparisons, D is a
++//   constant (MAGI_MEM + 12) also used by comparisons, and A is the top of
++//   the stack, which makes 8cc's accumulator traffic cheap. Memory is
++//   addressed by depth: mem[a] sits at depth a + 9 when no temporaries are
++//   on the stack.
++//
++//   Integers in MAGI are 64-bit and the backend does not wrap them to
++//   24 bits. Immediates in [2^23, 2^24) are sign-extended instead, and
++//   comparisons are signed. Programs that rely on unsigned wraparound
++//   (24_*.c in the tests) are not supported. Comparisons also require the
++//   difference of the two values to be greater than -MAGI_MEM.
++//
++//   SP starts at MAGI_MEM, so the ELVM stack grows down from the bottom
++//   of the MAGI stack. getc yields 0 at EOF as ELVM expects.
++//
++// Comparisons
++//   MAGI has no comparison, only a test for zero. The sign of a value n is
++//   found with ROT, whose rotation depth is clamped to the stack depth:
++//   a 1 is pushed and then sunk by n + D', where D' is the depth the stack
++//   has at that moment. The 1 reaches the bottom exactly when n >= 0.
++//   Then ROT by D' brings the bottom back up: it is the 1 if n >= 0 and
++//   the 0 marker otherwise. Afterwards the stack is repaired.
++
++#include <stdlib.h>
++
++#include <ir/ir.h>
++#include <target/util.h>
++
++// words of memory; the environment variable MAGI_MEM overrides it
++static int MAGI_MEM = 65536;
++#define MAGI_D (MAGI_MEM + 12)
++
++static int magi_label;
++
++// depth of a register when `temps` temporaries are on top of the register file
++static int magi_depth(Reg r, int temps) {
++  switch (r) {
++    case A: return 1 + temps;
++    case D: return 2 + temps;
++    case SP: return 3 + temps;
++    case BP: return 4 + temps;
++    case B: return 5 + temps;
++    case C: return 6 + temps;
++  }
++  error("bad register");
++}
++
++static int magi_imm(int v) {
++  return v >= (1 << 23) ? v - (1 << 24) : v;
++}
++
++static const char* magi_value(Value* v, int temps) {
++  if (v->type == REG)
++    return format("%d PICK", magi_depth(v->reg, temps));
++  return format("%d", magi_imm(v->imm));
++}
++
++static void magi_emit_jump_to(Value* jmp) {
++  if (jmp->type == REG)
++    emit_line("%s JMP __dispatch", magi_value(jmp, 0));
++  else
++    emit_line("JMP pc%d", jmp->imm);
++}
++
++// The stack is [.. n] with `temps` other temporaries below n. Emit code
++// that jumps to `target` (a label, or NULL for the dispatch table with the
++// target pc as the temporary below n) when n >= 0. n is consumed; the
++// stack is otherwise left intact. See "Comparisons" above.
++static void magi_emit_branch_ge0(int temps, const char* target) {
++  int l = ++magi_label;
++  const char* adj = temps ? format(" %d ADD", temps) : "";
++  // D' = D + temps is the depth of the stack when the 1 is sunk
++  emit_line("%d PICK%s DUP 3 ROT ADD", 7 + temps + 1, adj);   // [.. D' n+D']
++  emit_line("DUP 1 SWAP NEG ROT");                             // sink a 1 by n+D'
++  emit_line("SWAP ROT");                                       // bring the bottom up
++  emit_line("JZ __l%d", l);
++  emit_line("POP JMP %s", target ? target : "__dispatch");
++  // fish the 1 out (JZ took the marker off the top, so it is one shallower
++  // than n+D'), then put the 0 back at the bottom
++  emit_line("__l%d: 1 SUB ROT POP 0 %d PICK%s ROT", l, 8 + temps + 1, temps ? format(" %d SUB", temps) : "");
++}
++
++// emit a conditional jump for inst (a J* op) whose target is `jmp`
++static void magi_emit_cond(Inst* inst, Value* jmp) {
++  Op op = normalize_cond(inst->op, false);
++  const char* target = jmp->type == REG ? NULL : format("pc%d", jmp->imm);
++  int temps = 0;
++  if (!target) {
++    emit_line("%s", magi_value(jmp, 0));   // the target pc, for __dispatch
++    temps = 1;
++  }
++  switch (op) {
++    case JEQ:
++    case JNE: {
++      emit_line("%s %s SUB", magi_value(&inst->dst, temps), magi_value(&inst->src, temps + 1));
++      if (target) {
++        emit_line("%s %s", op == JEQ ? "JZ" : "JNZ", target);
++      } else {
++        int l = ++magi_label;
++        emit_line("%s __l%d", op == JEQ ? "JNZ" : "JZ", l);
++        emit_line("JMP __dispatch");
++        emit_line("__l%d: POP", l);
++      }
++      return;
++    }
++    case JLT:   // dst < src  <=>  src - dst - 1 >= 0
++    case JLE:   // dst <= src <=>  src - dst >= 0
++    case JGT:   // dst > src  <=>  dst - src - 1 >= 0
++    case JGE: { // dst >= src <=>  dst - src >= 0
++      Value* lhs = (op == JLT || op == JLE) ? &inst->src : &inst->dst;
++      Value* rhs = (op == JLT || op == JLE) ? &inst->dst : &inst->src;
++      emit_line("%s %s SUB%s", magi_value(lhs, temps), magi_value(rhs, temps + 1),
++                (op == JLT || op == JGT) ? " 1 SUB" : "");
++      magi_emit_branch_ge0(temps, target);
++      if (!target)
++        emit_line("POP");
++      return;
++    }
++    default:
++      error("oops");
++  }
++}
++
++static void magi_emit_inst(Inst* inst) {
++  switch (inst->op) {
++    case MOV:
++      if (inst->src.type == REG && inst->src.reg == inst->dst.reg)
++        break;
++      if (inst->dst.reg == A) {
++        // A is the top of the stack: replace it
++        emit_line("POP %s", magi_value(&inst->src, -1));
++      } else {
++        emit_line("%s %d POKE", magi_value(&inst->src, 0), magi_depth(inst->dst.reg, 0));
++      }
++      break;
++
++    case ADD:
++    case SUB: {
++      const char* opname = inst->op == ADD ? "ADD" : "SUB";
++      if (inst->dst.reg == A) {
++        emit_line("%s %s", magi_value(&inst->src, 0), opname);
++      } else {
++        int d = magi_depth(inst->dst.reg, 0);
++        emit_line("%d PICK %s %s %d POKE", d, magi_value(&inst->src, 1), opname, d);
++      }
++      break;
++    }
++
++    case LOAD:
++      // mem[a] is at depth a + 9 below the register file; after the
++      // address itself is popped by PICK the register file is 8 deep
++      if (inst->dst.reg == A)
++        emit_line("POP %s 8 ADD PICK", magi_value(&inst->src, -1));
++      else
++        emit_line("%s 9 ADD PICK %d POKE", magi_value(&inst->src, 0), magi_depth(inst->dst.reg, 0));
++      break;
++
++    case STORE:
++      // mem[src] = dst
++      emit_line("%s %s 9 ADD POKE", magi_value(&inst->dst, 0), magi_value(&inst->src, 1));
++      break;
++
++    case PUTC:
++      emit_line("%s OUT POP", magi_value(&inst->src, 0));
++      break;
++
++    case GETC:
++      if (inst->dst.reg == A)
++        emit_line("POP GETC");
++      else
++        emit_line("GETC %d POKE", magi_depth(inst->dst.reg, 0));
++      break;
++
++    case EXIT:
++      emit_line("JMP __exit");
++      break;
++
++    case DUMP:
++      break;
++
++    case EQ:
++    case NE:
++    case LT:
++    case GT:
++    case LE:
++    case GE: {
++      // dst = (dst op src) ? 1 : 0, computed with a branch
++      Inst tmp = *inst;
++      tmp.op = inst->op - EQ + JEQ;
++      Value t = { IMM, { .imm = ++magi_label } };
++      int done = ++magi_label;
++      magi_emit_cond(&tmp, &t);
++      emit_line("0 JMP __l%d", done);
++      emit_line("pc%d: 1", t.imm);  // pc label namespace is shared on purpose
++      emit_line("__l%d: %d POKE", done, magi_depth(inst->dst.reg, 0));
++      break;
++    }
++
++    case JEQ:
++    case JNE:
++    case JLT:
++    case JGT:
++    case JLE:
++    case JGE:
++      magi_emit_cond(inst, &inst->jmp);
++      break;
++
++    case JMP:
++      magi_emit_jump_to(&inst->jmp);
++      break;
++
++    default:
++      error("oops");
++  }
++}
++
++// binary search over pc values; the target is on top of the stack
++static void magi_emit_dispatch(int lo, int hi) {
++  if (lo + 1 == hi) {
++    emit_line("POP JMP pc%d", lo);
++    return;
++  }
++  int mid = (lo + hi) / 2;
++  int l = ++magi_label;
++  // target < mid  <=>  mid - target - 1 >= 0
++  emit_line("%d 2 PICK SUB 1 SUB", mid);
++  magi_emit_branch_ge0(1, format("__l%d", l));
++  magi_emit_dispatch(mid, hi);
++  emit_line("__l%d:", l);
++  magi_emit_dispatch(lo, mid);
++}
++
++static void magi_init_state(Data* data) {
++  int n = 0;
++  for (Data* d = data; d; d = d->next)
++    n++;
++  // the bottom marker, then memory: zeros first (they end up deepest),
++  // eight per loop iteration, then the data section in reverse so that
++  // mem[0] is nearest the top
++  int zeros = MAGI_MEM - n;
++  int l = ++magi_label;
++  emit_line("0 %d", zeros / 8);
++  emit_line("__l%d: 0 DUP DUP DUP DUP DUP DUP DUP 9 ROT 1 SUB DUP JNZ __l%d", l, l);
++  emit_line("POP");
++  for (int i = 0; i < zeros % 8; i++)
++    emit_line("0");
++  int* vals = malloc(sizeof(int) * (n ? n : 1));
++  int i = 0;
++  for (Data* d = data; d; d = d->next)
++    vals[i++] = d->v;
++  for (i = n - 1; i >= 0; i--)
++    emit_line("%d", magi_imm(vals[i]));
++  free(vals);
++  // the constants for comparisons, then the registers C B BP SP D A
++  emit_line("%d %d", -MAGI_D, MAGI_D);
++  emit_line("0 0 0 %d 0 0", MAGI_MEM);
++}
++
++void target_magi(Module* module) {
++  if (getenv("MAGI_MEM"))
++    MAGI_MEM = atoi(getenv("MAGI_MEM"));
++  emit_line("# generated by elc -magi; assemble with tools/asm.rb of MAGI");
++  emit_line("macro GETC IN DUP -1 SUB JNZ @ok POP 0 @ok:");
++  magi_label = 0;
++  // pc labels are also used for the value-producing comparisons; keep them
++  // above every real pc
++  int max_pc = 0;
++  for (Inst* inst = module->text; inst; inst = inst->next)
++    if (inst->pc > max_pc)
++      max_pc = inst->pc;
++  magi_label = max_pc + 1;
++
++  magi_init_state(module->data);
++
++  int prev_pc = -1;
++  for (Inst* inst = module->text; inst; inst = inst->next) {
++    if (prev_pc != inst->pc)
++      emit_line("pc%d:", inst->pc);
++    prev_pc = inst->pc;
++    magi_emit_inst(inst);
++  }
++  emit_line("JMP __exit");
++  emit_line("__dispatch:");
++  magi_emit_dispatch(0, max_pc + 1);
++  emit_line("__exit:");
++}
+diff --git a/tools/runmagi.sh b/tools/runmagi.sh
+new file mode 100755
+index 0000000..c0bee51
+--- /dev/null
++++ b/tools/runmagi.sh
+@@ -0,0 +1,7 @@
++#!/bin/sh
++# Assemble the .masm emitted by elc -magi and run it with the MAGI reference
++# implementation. MAGI_DIR points at the MAGI distribution (magi.c, tools/).
++set -e
++MAGI_DIR=${MAGI_DIR:-$(dirname "$0")/../../magi}
++ruby "$MAGI_DIR/tools/asm.rb" "$1" > "$1.out.magi"
++"$MAGI_DIR/magi" "$1.out.magi"

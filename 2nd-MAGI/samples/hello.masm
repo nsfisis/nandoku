@@ -1,0 +1,23 @@
+# ( a -- 2a )
+macro DOUBLE DUP 0 -2 ROT SUB SUB
+
+# ( a ... -- ... a )
+# move bottom element to top (if value of top element >= depth)
+# omit pushing rotation count to re-use the top element for shorter MAGI code.
+macro B2T DUP ROT
+
+ONE SUB 8 SUB SUB                   # 9                                        [9]
+DOUBLE DOUBLE DOUBLE                # 'H' = 9 * 2 * 2 * 2                      ['H']
+DUP 5 SUB B2T OUT                   # 67 = 'H' - 5; putchar 'H'                [67 'H']
+29 ADD OUT                          # 'e' = 'H' + 29; putchar 'e'              [67 'e']
+7 ADD OUT OUT                       # 'l' = 'e' + 7; putchar 'l'; putchar 'l'  [67 'l']
+3 ADD OUT                           # 'o' = 'l' + 3; putchar 'o'               [67 'o']
+DUP B2T SUB OUT                     # ',' = 'o' - 67; putchar ','              ['o' ',']
+DUP 12 SUB OUT                      # ' ' = ',' - 12; putchar ' '              ['o' ',' ' ']
+B2T B2T DOUBLE ONE SUB OUT          # 'W' = ',' * 2 - 1; putchar 'W'           [' ' 'o' 'W']
+POP OUT                             # putchar 'o'                              [' ' 'o']
+3 ADD OUT                           # 'r' = 'o' + 3; putchar 'r'               [' ' 'r']
+6 SUB OUT                           # 'l' = 'r' - 6; putchar 'l'               [' ' 'l']
+8 SUB OUT                           # 'd' = 'l' - 8; putchar 'd'               [' ' 'd']
+POP SUB ONE SUB SUB OUT             # '!' = ' ' + 1; putchar '!'               ['!']
+10 OUT                              # '\n' = 10; putchar '\n'                  ['!' '\n']

@@ -1,0 +1,79 @@
+# Stack structure:
+# [i c3 c5 a b]
+#   i  = loop counter (100 down to 1)
+#   c3 = N % 3
+#   c5 = N % 5
+#   a  = N / 10
+#   b  = N % 10
+#   (N = the current number)
+
+# init stack
+100 1 1 0 1
+
+loop:
+  4 PICK                                  # get c3
+  JNZ not_fizz                            # if c3 != 0:
+                                          #   goto not_fizz
+                                          # else:
+  70 OUT 35 ADD OUT 17 ADD OUT OUT POP    #   put "Fizz"
+  3 PICK                                  # get c5
+  JNZ continue                            # if c5 != 0:
+                                          #   goto continue
+                                          # else:
+  66 OUT 51 ADD OUT 5 ADD OUT OUT POP     #   put "Buzz"
+  JMP continue                            # goto continue
+
+not_fizz:
+  3 PICK                                  # get c5
+  JNZ put_digits                          # if c5 != 0:
+                                          #   goto put_digits
+                                          # else:
+  66 OUT 51 ADD OUT 5 ADD OUT OUT POP     #   put "Buzz"
+  JMP continue                            # goto continue
+
+put_digits:
+  2 PICK                                  # get a
+  JZ put_b                                # if a == 0:
+                                          #   goto put_b
+  2 PICK                                  # get a
+  48 ADD OUT POP                          # putchar a
+put_b:
+  DUP                                     # get b
+  48 ADD OUT POP                          # putchar b
+
+continue:
+  10 OUT POP                              # put "\n"
+  1 ADD                                   # b++
+  DUP 10 SUB                              # get b - 10
+  JNZ inc3                                # if b != 10:
+                                          #   goto inc3
+                                          # else:
+  POP 1 ADD 0                             #   a++, b = 0
+
+inc3:
+  4 ROT                                   # move c3 to top  [i c5 a b c3]
+  1 ADD                                   # c3++
+  DUP 3 SUB                               # get c3-3
+  JNZ inc5                                # if c3-3 != 0:
+                                          #   goto inc5
+                                          # else:
+  POP 0                                   #   c3 = 0
+
+inc5:
+  4 ROT                                   # move c5 to top  [i a b c3 c5]
+  1 ADD                                   # c5++
+  DUP 5 SUB                               # get c5-5
+  JNZ dec                                 # if c5-5 != 0:
+                                          #   goto dec
+                                          # else:
+  POP 0                                   #   c5 = 0
+
+dec:
+  4 ROT 4 ROT                             # restore order  [i c3 c5 a b]
+  5 ROT                                   # move i to top  [c3 c5 a b i]
+  1 SUB                                   # i--
+  DUP -6 ROT                              # copy i at bottom  [i c3 c5 a b i]
+  JNZ loop                                # if i != 0:
+                                          #   goto loop
+                                          # else:
+                                          #   exit
