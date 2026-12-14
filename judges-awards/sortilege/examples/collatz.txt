@@ -1,0 +1,2 @@
+qaaaaaaa := 'q' <qaa> 'bc' | 'q' <qab> 'bc' | 'q' <qac> 'bc' | 'q' <qba> 'a' | 'q' <qbb> 'a' | 'q' <qbc> 'a' | 'q' <qca> 'aaa' | 'q' <qcb> 'aaa' | 'q' <qcc> 'aaa' | 'r' <q> | ~
+w := '' ?r | ~

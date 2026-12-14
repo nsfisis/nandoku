@@ -1,0 +1,4 @@
+nIIIII := 'n' <nI> | ''
+t := 't' <a> ?nI | ''
+aI := 'a' <b> ?nI | ''
+bI := 'b' <t> <b> | ~
