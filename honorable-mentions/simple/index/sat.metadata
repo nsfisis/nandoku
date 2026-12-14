@@ -1,0 +1,45 @@
+# SAT。変数は版 0..1 のパッケージ。節は自分の版の組でリテラルの値を持ち、
+# 変数を =={p}.* で縛れば正のリテラル、!={p}.* で縛れば負のリテラル(どちらも PEP 440)。
+# or_{p}_{q} は p+q が正のときだけ着地する(sub_{t}_1 は t が 0 なら存在しない)。
+# (x1 ∨ x2)(¬x1 ∨ x2)(¬x2 ∨ x3)(¬x3 ∨ ¬x1) → x1=0, x2=1, x3=1
+
+Name: sat
+Requires-Dist: c1
+Requires-Dist: c2
+Requires-Dist: c3
+Requires-Dist: c4
+Script: sat
+
+Name: c1
+Version: {p:0..1}.{q:0..1}
+Requires-Dist: x1=={p}.*
+Requires-Dist: x2=={q}.*
+Requires-Dist: or_{p}_{q}
+
+Name: c2
+Version: {p:0..1}.{q:0..1}
+Requires-Dist: x1!={p}.*
+Requires-Dist: x2=={q}.*
+Requires-Dist: or_{p}_{q}
+
+Name: c3
+Version: {p:0..1}.{q:0..1}
+Requires-Dist: x2!={p}.*
+Requires-Dist: x3=={q}.*
+Requires-Dist: or_{p}_{q}
+
+Name: c4
+Version: {p:0..1}.{q:0..1}
+Requires-Dist: x3!={p}.*
+Requires-Dist: x1!={q}.*
+Requires-Dist: or_{p}_{q}
+
+Name: or_{p}_{q}
+Requires-Dist: add_{p}_{q}_then_pos
+
+Name: pos_{t}
+Requires-Dist: sub_{t}_1
+
+Name: x{i}
+Version: {v:0..1}
+Print: x{i} = {v}

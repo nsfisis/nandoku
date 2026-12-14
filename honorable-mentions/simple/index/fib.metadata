@@ -1,0 +1,21 @@
+# fib。n は単進法(i の個数)。版は三つ組 v.x.y で、v = fib(n), x = fib(n-1), y = fib(n-2)。
+# 他所からは前方一致 ==x.* で縛る(PEP 440)。再帰は 1 stanza。
+
+Name: fib_{n}
+Requires-Dist: f_{n}
+Script: fib
+
+Name: f_o
+Version: 0
+Print: 0
+
+Name: f_oi
+Version: 1
+Print: 1
+
+Name: f_oii{n}
+Version: {v:0..8}.{x:0..8}.{y:0..8}
+Requires-Dist: f_oi{n}=={x}.*
+Requires-Dist: f_o{n}=={y}.*
+Requires-Dist: add_eq_{x}_{y}_{v}
+Print: {v}

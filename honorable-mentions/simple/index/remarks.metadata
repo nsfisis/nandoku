@@ -1,0 +1,9 @@
+Name: remarks
+Script: remarks
+Print: # Simple
+Print:
+Print: ```
+Print: $ pip install hello
+Print: $ hello
+Print: Hello, world!
+Print: ```

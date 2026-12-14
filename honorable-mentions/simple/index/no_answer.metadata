@@ -1,0 +1,25 @@
+# 3×5 と同じ規則で、答えの候補を 0..14 に絞る。解は存在しない。
+# pip は「答えが無い」と言うが、その理由として挙げるのは最後に試した依存である。
+
+Name: mul_{a}_{b}
+Requires-Dist: ans_{a}_{b}
+Script: mul
+
+Name: ans_{a}_{b}
+Version: {v:0..14}
+Requires-Dist: chk_{v}_{a}_{b}
+Print: {v}
+
+Name: chk_{v}_{a}_{b}
+Requires-Dist: sub_{v}_{b}_then_next_{a}_{b}
+
+Name: next_{a}_{b}_{v}
+Requires-Dist: sub_{a}_1_then_swap_{v}_{b}
+
+Name: swap_{v}_{b}_{a}
+Requires-Dist: chk_{v}_{a}_{b}
+
+Name: chk_{v}_0_{b}
+Requires-Dist: zero_{v}
+
+Name: zero_0

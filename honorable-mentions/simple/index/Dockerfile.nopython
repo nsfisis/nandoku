@@ -1,0 +1,30 @@
+# Ruby が index を配り、Rust(uv)が解き、sh が印字する。Python は無い。
+#
+# uv は「どの Python 向けか」を知るために interpreter を一度問い合わせ、その答えを実行ファイルの
+# ctime を鍵にキャッシュする(ファイルを書き換えると外れる。mtime を戻しても駄目)。そこで、
+# python と名乗る sh のラッパーを先に置き、環境変数で本物へ exec させて問い合わせを済ませ、
+# そのあと本物の Python を消す。ラッパーは一度も書き換えないのでキャッシュは有効なまま。
+# 実行時にラッパーが呼ばれれば /bin/false になり install は失敗する。成功した出力が証明。
+# (Python 本体は消す。残るのは python と名乗る bash の 2 行だけ)
+FROM python:3.12-slim
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends ruby >/dev/null && rm -rf /var/lib/apt/lists/*
+COPY --from=ghcr.io/astral-sh/uv:0.9.14 /uv /usr/local/bin/uv
+WORKDIR /w
+COPY server.rb *.metadata ./
+
+# 1. python と名乗るラッパー。中身は 2 行。argv[0] を自分にするのは、uv が「叩いた実行ファイル ==
+#    sys.executable」のときしか結果をキャッシュしないから(pyenv の shim 対策)
+RUN mkdir -p /opt/py/bin && printf '#!/bin/bash\nexec -a "$0" "${SIMPLE_PYTHON:-/bin/false}" "$@"\n' > /opt/py/bin/python3 && chmod +x /opt/py/bin/python3
+
+# 2. venv を作り、その python をラッパーに向け、uv に問い合わせさせてキャッシュする(ここで一度だけ Python が走る)
+RUN SIMPLE_PYTHON=/usr/local/bin/python3.12 uv venv -q --python /opt/py/bin/python3 /v \
+ && ln -sf /opt/py/bin/python3 /v/bin/python && ln -sf /opt/py/bin/python3 /v/bin/python3 \
+ && SIMPLE_PYTHON=/usr/local/bin/python3.12 uv pip list --python /v/bin/python >/dev/null
+
+# 3. Python を消す。残るのは python と名乗る sh のラッパーだけ
+RUN rm -rf /usr/local/bin/python* /usr/local/bin/pip* /usr/local/bin/pydoc* /usr/local/bin/idle* /usr/local/bin/2to3* \
+           /usr/local/lib/python3.12 /usr/local/lib/libpython* /usr/local/include/python3.12 \
+ && ! ls /usr/local/bin/python3 2>/dev/null && (python3 --version; true)
+
+# 4. 実行: Ruby の index に対して uv が解決・インストールし、Script: が置いた sh のコマンドが印字する
+CMD ["sh", "-c", "ruby server.rb 8080 ${RULES:-fib.metadata} & sleep 1; uv pip install -q --python /v/bin/python --index-url http://127.0.0.1:8080/simple/ ${ROOT:-fib_oiiiii} && /v/bin/${CMD:-fib}"]

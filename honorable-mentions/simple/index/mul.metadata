@@ -1,0 +1,27 @@
+# a×b。答えは pip が探す。index は検算しかせず、検算は表 sub を引くだけ。
+# chk_v_a_b: v から b を引き、a を 1 減らす(継続は末尾に付くので swap で引数の順を戻す)。
+# a が 0 になったとき v が 0 なら着地(zero_0 は存在する。zero_7 は存在しない)。
+# sub の表に負は無い = そのパッケージは存在しない = pip は次の版へ戻る。
+
+Name: mul_{a}_{b}
+Requires-Dist: ans_{a}_{b}
+Script: mul
+
+Name: ans_{a}_{b}
+Version: {v:0..199}
+Requires-Dist: chk_{v}_{a}_{b}
+Print: {v}
+
+Name: chk_{v}_{a}_{b}
+Requires-Dist: sub_{v}_{b}_then_next_{a}_{b}
+
+Name: next_{a}_{b}_{v}
+Requires-Dist: sub_{a}_1_then_swap_{v}_{b}
+
+Name: swap_{v}_{b}_{a}
+Requires-Dist: chk_{v}_{a}_{b}
+
+Name: chk_{v}_0_{b}
+Requires-Dist: zero_{v}
+
+Name: zero_0

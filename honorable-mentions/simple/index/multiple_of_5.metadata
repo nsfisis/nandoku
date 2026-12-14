@@ -1,0 +1,16 @@
+# 「5 の倍数」。0, 5, 10, …, 195 の 40 個が全部検算を通る。pip が選ぶのは最大の 195。
+# 答えは論理ではなく順序で決まる。
+
+Name: multiple_of_5
+Requires-Dist: ans
+Script: multiple
+
+Name: ans
+Version: {v:0..199}
+Requires-Dist: chk_{v}
+Print: {v}
+
+Name: chk_{v}
+Requires-Dist: sub_{v}_5_then_chk
+
+Name: chk_0

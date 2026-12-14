@@ -1,0 +1,30 @@
+# 階乗。一本道の連鎖。掛け算は add の表を n 回引いて作る。
+# リテラルの 0 を持つ stanza がより特定的なので、{k} より先に勝つ。
+
+Name: fact_{n}
+Requires-Dist: f_{n}_1
+Script: fact
+
+Name: f_0_{acc}
+Requires-Dist: ans_{acc}
+
+Name: f_{n}_{acc}
+Requires-Dist: m_{n}_{acc}_{n}_0
+
+Name: m_{n}_{acc}_0_{s}
+Requires-Dist: sub_{n}_1_then_f2_{s}
+
+Name: f2_{s}_{n}
+Requires-Dist: f_{n}_{s}
+
+Name: m_{n}_{acc}_{k}_{s}
+Requires-Dist: add_{s}_{acc}_then_m2_{n}_{acc}_{k}
+
+Name: m2_{n}_{acc}_{k}_{s}
+Requires-Dist: sub_{k}_1_then_m3_{n}_{acc}_{s}
+
+Name: m3_{n}_{acc}_{s}_{k}
+Requires-Dist: m_{n}_{acc}_{k}_{s}
+
+Name: ans_{v}
+Print: {v}
