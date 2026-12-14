@@ -1,0 +1,4 @@
+# even case
++u8/-utf_16_be/+utf_16_le
+# odd case
++punycode/-utf_16_be/+utf_16_le
