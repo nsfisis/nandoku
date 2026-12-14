@@ -1,0 +1,327 @@
+; ============================================================================
+;  std.lang ── 機械に依存しない標準ライブラリ(真偽値・自然数・関数メモリ・観測)
+;
+;  言語の意味(spec)が使ってよいのはこの層と prelude(Nat/List/Eq/plus/times/head)まで。
+;  RISC 機械(machine.lang)の名前は spec から見えない(ランナーが δ 閉包で検査する)。
+; ============================================================================
+
+(inductive Bool 0 (true) (false))
+
+; Nat 用 if-then-else
+(def iteN (-> Bool (-> Nat (-> Nat Nat)))
+  (lambda ((b Bool) (x Nat) (y Nat))
+    (Bool_rec (lambda (_ Bool) Nat) x y b)))
+
+; pred(O)=O, pred(S k)=k
+(def pred (-> Nat Nat)
+  (lambda (n Nat)
+    (Nat_rec (lambda (_ Nat) Nat) O (lambda ((k Nat) (_ Nat)) k) n)))
+
+; 切り捨て減算 monus m n = m - n (下限 0)
+(def monus (-> Nat (-> Nat Nat))
+  (lambda ((m Nat) (n Nat))
+    (Nat_rec (lambda (_ Nat) Nat) m (lambda ((k Nat) (ih Nat)) (pred ih)) n)))
+
+; 自然数の等値判定
+(def eqb (-> Nat (-> Nat Bool))
+  (lambda (m Nat)
+    (Nat_rec (lambda (_ Nat) (-> Nat Bool))
+      (lambda (n Nat)
+        (Nat_rec (lambda (_ Nat) Bool) true (lambda ((k Nat) (_ Bool)) false) n))
+      (lambda ((m1 Nat) (ih (-> Nat Bool)))
+        (lambda (n Nat)
+          (Nat_rec (lambda (_ Nat) Bool) false (lambda ((k Nat) (_ Bool)) (ih k)) n)))
+      m)))
+
+; 剰余 mod a b(b = 0 なら a)。a 回数え上げる。r = いまの剰余、d = b に達するまでの残り(0 なら次で 0 に戻る)。
+; (カーネルは名前呼びで簡約するので、同じ部分項を 2 度使わない形に書く。)
+(def mod (-> Nat (-> Nat Nat))
+  (lambda ((a Nat) (b Nat))
+    (Nat_rec (lambda (_ Nat) Nat)
+      a
+      (lambda ((b1 Nat) (_ Nat))
+        (Nat_rec (lambda (_ Nat) (-> Nat (-> Nat Nat)))
+          (lambda ((r Nat) (d Nat)) r)
+          (lambda ((k Nat) (ih (-> Nat (-> Nat Nat))))
+            (lambda ((r Nat) (d Nat))
+              (Nat_rec (lambda (_ Nat) Nat) (ih O b1) (lambda ((d1 Nat) (_ Nat)) (ih (S r) d1)) d)))
+          a O b1))
+      b)))
+
+; 商 div a b(b = 0 なら 0)。同じく a 回数え上げ、b に達するたびに q を 1 増やす。
+(def div (-> Nat (-> Nat Nat))
+  (lambda ((a Nat) (b Nat))
+    (Nat_rec (lambda (_ Nat) Nat)
+      O
+      (lambda ((b1 Nat) (_ Nat))
+        (Nat_rec (lambda (_ Nat) (-> Nat (-> Nat Nat)))
+          (lambda ((q Nat) (d Nat)) q)
+          (lambda ((k Nat) (ih (-> Nat (-> Nat Nat))))
+            (lambda ((q Nat) (d Nat))
+              (Nat_rec (lambda (_ Nat) Nat) (ih (S q) b1) (lambda ((d1 Nat) (_ Nat)) (ih q d1)) d)))
+          a O b1))
+      b)))
+
+; リストの先頭を落とす(nil の tail は nil)
+(def rtl (-> List List)
+  (lambda (l List)
+    (List_rec (lambda (_ List) List)
+      nil
+      (lambda ((x Nat) (t List) (ih List)) t)
+      l)))
+
+; 関数表現の記憶領域。Mem = Nat → Nat。
+(def get (-> (-> Nat Nat) (-> Nat Nat))
+  (lambda ((M (-> Nat Nat)) (x Nat)) (M x)))
+
+; M[a := v]
+(def upd (-> (-> Nat Nat) (-> Nat (-> Nat (-> Nat Nat))))
+  (lambda ((M (-> Nat Nat)) (a Nat) (v Nat))
+    (lambda (x Nat) (iteN (eqb a x) v (M x)))))
+
+; 観測: 出力テープ(新しい順)と停止フラグ。言語の意味(spec)はこれを返す。
+(inductive Obs 0 (obs (out List) (halted Bool)))
+(def oOut (-> Obs List) (lambda (x Obs) (Obs_rec (lambda (_ Obs) List) (lambda ((o List) (h Bool)) o) x)))
+(def oHalted (-> Obs Bool) (lambda (x Obs) (Obs_rec (lambda (_ Obs) Bool) (lambda ((o List) (h Bool)) h) x)))
+
+; 論理積
+(def and (-> Bool (-> Bool Bool))
+  (lambda ((a Bool) (b Bool))
+    (Bool_rec (lambda (_ Bool) Bool) b false a)))
+
+; m ≤ n
+(def leb (-> Nat (-> Nat Bool))
+  (lambda (m Nat)
+    (Nat_rec (lambda (_ Nat) (-> Nat Bool))
+      (lambda (n Nat) true)
+      (lambda ((k Nat) (ih (-> Nat Bool)))
+        (lambda (n Nat)
+          (Nat_rec (lambda (_ Nat) Bool) false (lambda ((j Nat) (_ Bool)) (ih j)) n)))
+      m)))
+
+; m < n
+(def lt (-> Nat (-> Nat Bool))
+  (lambda ((m Nat) (n Nat)) (leb (S m) n)))
+
+; ============================================================================
+;  補題
+; ============================================================================
+
+(def eq_sym
+  (forall (A Type0) (forall (x A) (forall (y A) (-> (Eq A x y) (Eq A y x)))))
+  (lambda ((A Type0) (x A) (y A) (e (Eq A x y)))
+    (J A x (lambda ((y A) (_ (Eq A x y))) (Eq A y x)) (refl A x) y e)))
+
+(inductive Unit 0 (tt))
+
+; true = false なら任意の型が住む
+(def absurdB
+  (forall (C Type0) (-> (Eq Bool true false) C))
+  (lambda ((C Type0) (h (Eq Bool true false)))
+    (J Bool true
+      (lambda ((b Bool) (_ (Eq Bool true b)))
+        (Bool_rec (lambda (_ Bool) Type0) Unit C b))
+      tt false h)))
+
+(def eqb_refl (forall (n Nat) (Eq Bool (eqb n n) true))
+  (lambda (n Nat)
+    (Nat_rec (lambda (n Nat) (Eq Bool (eqb n n) true))
+      (refl Bool true)
+      (lambda ((k Nat) (ih (Eq Bool (eqb k k) true))) ih)
+      n)))
+
+; 書いた番地を読めば書いた値
+(def get_upd_same
+  (forall (M (-> Nat Nat)) (forall (a Nat) (forall (v Nat)
+    (Eq Nat (get (upd M a v) a) v))))
+  (lambda ((M (-> Nat Nat)) (a Nat) (v Nat))
+    (cong Bool Nat
+      (lambda (b Bool) (iteN b v (M a)))
+      (eqb a a) true
+      (eqb_refl a))))
+
+; 書いていない番地は元のまま
+(def get_upd_other
+  (forall (M (-> Nat Nat)) (forall (a Nat) (forall (b Nat) (forall (v Nat)
+    (-> (Eq Bool (eqb a b) false) (Eq Nat (get (upd M a v) b) (M b)))))))
+  (lambda ((M (-> Nat Nat)) (a Nat) (b Nat) (v Nat) (h (Eq Bool (eqb a b) false)))
+    (cong Bool Nat
+      (lambda (c Bool) (iteN c v (M b)))
+      (eqb a b) false
+      h)))
+
+(def leb_n_n (forall (n Nat) (Eq Bool (leb n n) true))
+  (lambda (n Nat)
+    (Nat_rec (lambda (n Nat) (Eq Bool (leb n n) true))
+      (refl Bool true)
+      (lambda ((k Nat) (ih (Eq Bool (leb k k) true))) ih)
+      n)))
+
+; S m ≤ a ならば m ≤ a
+(def leb_mono_pred
+  (forall (m Nat) (forall (a Nat) (-> (Eq Bool (leb (S m) a) true) (Eq Bool (leb m a) true))))
+  (lambda (m Nat)
+    (Nat_rec
+      (lambda (m Nat) (forall (a Nat) (-> (Eq Bool (leb (S m) a) true) (Eq Bool (leb m a) true))))
+      (lambda ((a Nat) (h (Eq Bool (leb (S O) a) true))) (refl Bool true))
+      (lambda ((k Nat) (ih (forall (a Nat) (-> (Eq Bool (leb (S k) a) true) (Eq Bool (leb k a) true)))))
+        (lambda (a Nat)
+          (Nat_rec
+            (lambda (a Nat) (-> (Eq Bool (leb (S (S k)) a) true) (Eq Bool (leb (S k) a) true)))
+            (lambda (h (Eq Bool (leb (S (S k)) O) true)) h)
+            (lambda ((j Nat) (_ (-> (Eq Bool (leb (S (S k)) j) true) (Eq Bool (leb (S k) j) true))))
+              (ih j))
+            a)))
+      m)))
+
+; j < k ならば j < S k
+(def lt_S (forall (j Nat) (forall (k Nat) (-> (Eq Bool (lt j k) true) (Eq Bool (lt j (S k)) true))))
+  (lambda ((j Nat) (k Nat)) (leb_mono_pred j k)))
+
+; m ≤ x ならば m ≤ S x
+(def leb_S_r (forall (m Nat) (forall (x Nat) (-> (Eq Bool (leb m x) true) (Eq Bool (leb m (S x)) true))))
+  (lambda (m Nat)
+    (Nat_rec
+      (lambda (m Nat) (forall (x Nat) (-> (Eq Bool (leb m x) true) (Eq Bool (leb m (S x)) true))))
+      (lambda ((x Nat) (h (Eq Bool (leb O x) true))) (refl Bool true))
+      (lambda ((k Nat) (ih (forall (x Nat) (-> (Eq Bool (leb k x) true) (Eq Bool (leb k (S x)) true)))))
+        (lambda (x Nat)
+          (Nat_rec
+            (lambda (x Nat) (-> (Eq Bool (leb (S k) x) true) (Eq Bool (leb (S k) (S x)) true)))
+            (lambda (h (Eq Bool (leb (S k) O) true))
+              (absurdB (Eq Bool (leb (S k) (S O)) true) (eq_sym Bool false true h)))
+            (lambda ((x1 Nat) (_ (-> (Eq Bool (leb (S k) x1) true) (Eq Bool (leb (S k) (S x1)) true))))
+              (lambda (h (Eq Bool (leb (S k) (S x1)) true)) (ih x1 h)))
+            x)))
+      m)))
+
+; m ≤ r ならば m ≤ c + r
+(def leb_plus_l (forall (c Nat) (forall (m Nat) (forall (r Nat) (-> (Eq Bool (leb m r) true) (Eq Bool (leb m (plus c r)) true)))))
+  (lambda (c Nat)
+    (Nat_rec
+      (lambda (c Nat) (forall (m Nat) (forall (r Nat) (-> (Eq Bool (leb m r) true) (Eq Bool (leb m (plus c r)) true)))))
+      (lambda ((m Nat) (r Nat) (h (Eq Bool (leb m r) true))) h)
+      (lambda ((k Nat) (ih (forall (m Nat) (forall (r Nat) (-> (Eq Bool (leb m r) true) (Eq Bool (leb m (plus k r)) true))))))
+        (lambda ((m Nat) (r Nat) (h (Eq Bool (leb m r) true)))
+          (leb_S_r m (plus k r) (ih m r h))))
+      c)))
+
+; a ≤ c かつ b ≤ r ならば a + b ≤ c + r
+(def leb_plus (forall (a Nat) (forall (c Nat) (forall (b Nat) (forall (r Nat)
+  (-> (Eq Bool (leb a c) true) (-> (Eq Bool (leb b r) true) (Eq Bool (leb (plus a b) (plus c r)) true)))))))
+  (lambda (a Nat)
+    (Nat_rec
+      (lambda (a Nat) (forall (c Nat) (forall (b Nat) (forall (r Nat)
+        (-> (Eq Bool (leb a c) true) (-> (Eq Bool (leb b r) true) (Eq Bool (leb (plus a b) (plus c r)) true)))))))
+      (lambda ((c Nat) (b Nat) (r Nat) (h1 (Eq Bool (leb O c) true)) (h2 (Eq Bool (leb b r) true)))
+        (leb_plus_l c b r h2))
+      (lambda ((k Nat) (ih (forall (c Nat) (forall (b Nat) (forall (r Nat)
+                (-> (Eq Bool (leb k c) true) (-> (Eq Bool (leb b r) true) (Eq Bool (leb (plus k b) (plus c r)) true))))))))
+        (lambda (c Nat)
+          (Nat_rec
+            (lambda (c Nat) (forall (b Nat) (forall (r Nat)
+              (-> (Eq Bool (leb (S k) c) true) (-> (Eq Bool (leb b r) true) (Eq Bool (leb (plus (S k) b) (plus c r)) true))))))
+            (lambda ((b Nat) (r Nat) (h1 (Eq Bool (leb (S k) O) true)) (h2 (Eq Bool (leb b r) true)))
+              (absurdB (Eq Bool (leb (plus (S k) b) (plus O r)) true) (eq_sym Bool false true h1)))
+            (lambda ((c1 Nat) (_ (forall (b Nat) (forall (r Nat)
+                       (-> (Eq Bool (leb (S k) c1) true) (-> (Eq Bool (leb b r) true) (Eq Bool (leb (plus (S k) b) (plus c1 r)) true)))))))
+              (lambda ((b Nat) (r Nat) (h1 (Eq Bool (leb (S k) (S c1)) true)) (h2 (Eq Bool (leb b r) true)))
+                (ih c1 b r h1 h2)))
+            c)))
+      a)))
+
+; p < a ならば a ≠ p
+(def lt_to_neq
+  (forall (p Nat) (forall (a Nat) (-> (Eq Bool (lt p a) true) (Eq Bool (eqb a p) false))))
+  (lambda (p Nat)
+    (Nat_rec
+      (lambda (p Nat) (forall (a Nat) (-> (Eq Bool (lt p a) true) (Eq Bool (eqb a p) false))))
+      (lambda (a Nat)
+        (Nat_rec
+          (lambda (a Nat) (-> (Eq Bool (lt O a) true) (Eq Bool (eqb a O) false)))
+          (lambda (h (Eq Bool (lt O O) true)) (eq_sym Bool false true h))
+          (lambda ((j Nat) (_ (-> (Eq Bool (lt O j) true) (Eq Bool (eqb j O) false))))
+            (lambda (h (Eq Bool (lt O (S j)) true)) (refl Bool false)))
+          a))
+      (lambda ((q Nat) (ih (forall (a Nat) (-> (Eq Bool (lt q a) true) (Eq Bool (eqb a q) false)))))
+        (lambda (a Nat)
+          (Nat_rec
+            (lambda (a Nat) (-> (Eq Bool (lt (S q) a) true) (Eq Bool (eqb a (S q)) false)))
+            (lambda (h (Eq Bool (lt (S q) O) true)) (refl Bool false))
+            (lambda ((j Nat) (_ (-> (Eq Bool (lt (S q) j) true) (Eq Bool (eqb j (S q)) false))))
+              (ih j))
+            a)))
+      p)))
+
+(def and_elim_l (forall (x Bool) (forall (y Bool) (-> (Eq Bool (and x y) true) (Eq Bool x true))))
+  (lambda ((x Bool) (y Bool))
+    (Bool_rec (lambda (x Bool) (-> (Eq Bool (and x y) true) (Eq Bool x true)))
+      (lambda (h (Eq Bool (and true y) true)) (refl Bool true))
+      (lambda (h (Eq Bool (and false y) true)) h)
+      x)))
+
+(def and_elim_r (forall (x Bool) (forall (y Bool) (-> (Eq Bool (and x y) true) (Eq Bool y true))))
+  (lambda ((x Bool) (y Bool))
+    (Bool_rec (lambda (x Bool) (-> (Eq Bool (and x y) true) (Eq Bool y true)))
+      (lambda (h (Eq Bool (and true y) true)) h)
+      (lambda (h (Eq Bool (and false y) true)) (absurdB (Eq Bool y true) (eq_sym Bool false true h)))
+      x)))
+
+(def plus_n_O (forall (n Nat) (Eq Nat (plus n O) n))
+  (lambda (n Nat)
+    (Nat_rec (lambda (n Nat) (Eq Nat (plus n O) n))
+      (refl Nat O)
+      (lambda ((k Nat) (ih (Eq Nat (plus k O) k))) (cong Nat Nat (lambda (z Nat) (S z)) (plus k O) k ih))
+      n)))
+
+(def plus_n_S (forall (a Nat) (forall (b Nat) (Eq Nat (plus a (S b)) (S (plus a b)))))
+  (lambda (a Nat)
+    (Nat_rec (lambda (a Nat) (forall (b Nat) (Eq Nat (plus a (S b)) (S (plus a b)))))
+      (lambda (b Nat) (refl Nat (S b)))
+      (lambda ((k Nat) (ih (forall (b Nat) (Eq Nat (plus k (S b)) (S (plus k b))))))
+        (lambda (b Nat) (cong Nat Nat (lambda (z Nat) (S z)) (plus k (S b)) (S (plus k b)) (ih b))))
+      a)))
+
+(def plus_assoc (forall (a Nat) (forall (b Nat) (forall (c Nat) (Eq Nat (plus (plus a b) c) (plus a (plus b c))))))
+  (lambda (a Nat)
+    (Nat_rec (lambda (a Nat) (forall (b Nat) (forall (c Nat) (Eq Nat (plus (plus a b) c) (plus a (plus b c))))))
+      (lambda ((b Nat) (c Nat)) (refl Nat (plus b c)))
+      (lambda ((k Nat) (ih (forall (b Nat) (forall (c Nat) (Eq Nat (plus (plus k b) c) (plus k (plus b c)))))))
+        (lambda ((b Nat) (c Nat))
+          (cong Nat Nat (lambda (z Nat) (S z)) (plus (plus k b) c) (plus k (plus b c)) (ih b c))))
+      a)))
+
+(def plus_comm (forall (a Nat) (forall (b Nat) (Eq Nat (plus a b) (plus b a))))
+  (lambda (a Nat)
+    (Nat_rec (lambda (a Nat) (forall (b Nat) (Eq Nat (plus a b) (plus b a))))
+      (lambda (b Nat) (eq_sym Nat (plus b O) b (plus_n_O b)))
+      (lambda ((k Nat) (ih (forall (b Nat) (Eq Nat (plus k b) (plus b k)))))
+        (lambda (b Nat)
+          (trans Nat (S (plus k b)) (S (plus b k)) (plus b (S k))
+            (cong Nat Nat (lambda (z Nat) (S z)) (plus k b) (plus b k) (ih b))
+            (eq_sym Nat (plus b (S k)) (S (plus b k)) (plus_n_S b k)))))
+      a)))
+
+; a + (b + c) = b + (a + c)
+(def plus_swap (forall (a Nat) (forall (b Nat) (forall (c Nat) (Eq Nat (plus a (plus b c)) (plus b (plus a c))))))
+  (lambda ((a Nat) (b Nat) (c Nat))
+    (trans Nat (plus a (plus b c)) (plus (plus a b) c) (plus b (plus a c))
+      (eq_sym Nat (plus (plus a b) c) (plus a (plus b c)) (plus_assoc a b c))
+      (trans Nat (plus (plus a b) c) (plus (plus b a) c) (plus b (plus a c))
+        (cong Nat Nat (lambda (z Nat) (plus z c)) (plus a b) (plus b a) (plus_comm a b))
+        (plus_assoc b a c)))))
+
+(def plus_1r (forall (n Nat) (Eq Nat (plus n (S O)) (S n)))
+  (lambda (n Nat)
+    (trans Nat (plus n (S O)) (S (plus n O)) (S n)
+      (plus_n_S n O)
+      (cong Nat Nat (lambda (z Nat) (S z)) (plus n O) n (plus_n_O n)))))
+
+; 反転(出力テープは新しい順なので、書いた順に直すのに使う)
+(def rev_app (-> List (-> List List))
+  (lambda (l List)
+    (List_rec (lambda (_ List) (-> List List))
+      (lambda (acc List) acc)
+      (lambda ((x Nat) (r List) (ih (-> List List))) (lambda (acc List) (ih (cons x acc))))
+      l)))
+(def rev (-> List List) (lambda (l List) (rev_app l nil)))

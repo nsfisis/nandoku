@@ -1,0 +1,118 @@
+; ============================================================================
+;  codicil/impl.af ── Codicil の実装: Notary への翻訳と、Minsky 機械の埋め込み(証明は proof.af)
+;
+;  Codicil は RISC へ直接コンパイルしない。証明済みの Notary へ翻訳し、Notary のコンパイラに渡す。
+;  Notary は丸ごと取り込み、名前はすべて notary. 付きになる(notary.compiler、notary.satisfaction …)。
+;  Codicil の証明は、Notary の証明を引用して組み立てる。
+;
+;    compiler      ブロック構造を Notary の文の列へ平らにし(ジャンプ先は番地で埋める)、notary.compiler へ
+;    embed         Minsky 機械 → Codicil(while 1 周 = Minsky 1 歩)
+; ============================================================================
+(import "../notary" notary)
+
+; ============================================================================
+;  ③ 翻訳 Codicil → Notary
+;
+;  文 c を Notary の文番号 b から置く。cend c b = 置き終わった次の文番号。
+;    (assign v e)    →  sset v e'
+;    (store a e)     →  sstore a' e'
+;    (read v)        →  sgetc v
+;    (write e)       →  sputc e'
+;    (stop)          →  shalt
+;    (skip)          →  (なし)
+;    (seq s t)       →  [s] [t]
+;    (when e s t)    →  b: sjz e' L2 ; [s] ; sjmp END ; L2: [t] ; END:
+;    (while e s)     →  b: sjz e' END ; [s] ; sjmp b ; END:
+; ============================================================================
+(def top (-> Op notary.Op)
+  (lambda (o Op) (Op_rec (lambda (_ Op) notary.Op) notary.oadd notary.osub notary.omul notary.odiv notary.omod o)))
+
+(def te (-> Ex notary.Ex)
+  (lambda (e Ex)
+    (Ex_rec (lambda (_ Ex) notary.Ex)
+      (lambda (n Nat) (notary.enum n))
+      (lambda (v Nat) (notary.evar v))
+      (lambda ((o Op) (x Ex) (y Ex) (ix notary.Ex) (iy notary.Ex)) (notary.ebin (top o) ix iy))
+      (lambda ((x Ex) (ix notary.Ex)) (notary.eload ix))
+      e)))
+
+; Notary の文の列の連結
+(def papp (-> notary.Pg (-> notary.Pg notary.Pg))
+  (lambda ((x notary.Pg) (y notary.Pg))
+    (notary.Pg_rec (lambda (_ notary.Pg) notary.Pg) y
+      (lambda ((s notary.St) (r notary.Pg) (ih notary.Pg)) (notary.pcons s ih)) x)))
+
+(def one (-> notary.St notary.Pg) (lambda (s notary.St) (notary.pcons s notary.pnil)))
+
+; 置き終わった次の文番号
+(def cend (-> Cm (-> Nat Nat))
+  (lambda (c Cm)
+    (Cm_rec (lambda (_ Cm) (-> Nat Nat))
+      (lambda ((v Nat) (e Ex)) (lambda (b Nat) (S b)))
+      (lambda ((a Ex) (e Ex)) (lambda (b Nat) (S b)))
+      (lambda (v Nat) (lambda (b Nat) (S b)))
+      (lambda (e Ex) (lambda (b Nat) (S b)))
+      (lambda (b Nat) (S b))
+      (lambda (b Nat) b)
+      (lambda ((s Cm) (t Cm) (is (-> Nat Nat)) (it (-> Nat Nat))) (lambda (b Nat) (it (is b))))
+      (lambda ((e Ex) (s Cm) (t Cm) (is (-> Nat Nat)) (it (-> Nat Nat))) (lambda (b Nat) (it (S (is (S b))))))
+      (lambda ((e Ex) (s Cm) (is (-> Nat Nat))) (lambda (b Nat) (S (is (S b)))))
+      c)))
+
+(def tr (-> Cm (-> Nat notary.Pg))
+  (lambda (c Cm)
+    (Cm_rec (lambda (_ Cm) (-> Nat notary.Pg))
+      (lambda ((v Nat) (e Ex)) (lambda (b Nat) (one (notary.sset v (te e)))))
+      (lambda ((a Ex) (e Ex)) (lambda (b Nat) (one (notary.sstore (te a) (te e)))))
+      (lambda (v Nat) (lambda (b Nat) (one (notary.sgetc v))))
+      (lambda (e Ex) (lambda (b Nat) (one (notary.sputc (te e)))))
+      (lambda (b Nat) (one notary.shalt))
+      (lambda (b Nat) notary.pnil)
+      (lambda ((s Cm) (t Cm) (is (-> Nat notary.Pg)) (it (-> Nat notary.Pg)))
+        (lambda (b Nat) (papp (is b) (it (cend s b)))))
+      (lambda ((e Ex) (s Cm) (t Cm) (is (-> Nat notary.Pg)) (it (-> Nat notary.Pg)))
+        (lambda (b Nat)
+          (notary.pcons (notary.sjz (te e) (S (cend s (S b))))
+            (papp (is (S b))
+              (notary.pcons (notary.sjmp (cend t (S (cend s (S b)))))
+                (it (S (cend s (S b)))))))))
+      (lambda ((e Ex) (s Cm) (is (-> Nat notary.Pg)))
+        (lambda (b Nat)
+          (notary.pcons (notary.sjz (te e) (S (cend s (S b))))
+            (papp (is (S b)) (one (notary.sjmp b))))))
+      c)))
+
+(def compiler (-> Cm RProg) (lambda (p Cm) (notary.compiler (tr p O))))
+
+; ============================================================================
+;  ⑧ 完全性のための埋め込み: Minsky 機械 → Codicil
+;
+;  カウンタ A = 変数 0、B = 変数 1、Minsky の pc = 変数 2、変数 3 は振り分け用。
+;    while 1 { t := pc ; 命令 0 から順に「t = 0 ならこの命令、そうでなければ t := t - 1 で次へ」 }
+;    範囲外の pc は stop。while 1 周 = Minsky 1 歩。
+; ============================================================================
+(def creg (-> Bool Nat) (lambda (r Bool) (Bool_rec (lambda (_ Bool) Nat) O (S O) r)))
+(def incr (-> Nat Cm) (lambda (v Nat) (assign v (ebin oadd (evar v) (enum (S O))))))
+
+(def minstr (-> CI Cm)
+  (lambda (i CI)
+    (CI_rec (lambda (_ CI) Cm)
+      (lambda (r Bool) (seq (incr (creg r)) (incr 2)))
+      (lambda ((r Bool) (l Nat))
+        (when (evar (creg r))
+          (seq (assign (creg r) (ebin osub (evar (creg r)) (enum (S O)))) (incr 2))
+          (assign 2 (enum l))))
+      (seq (write (evar O)) (incr 2))
+      stop
+      i)))
+
+(def disp (-> CP Cm)
+  (lambda (p CP)
+    (CP_rec (lambda (_ CP) Cm)
+      stop
+      (lambda ((i CI) (r CP) (ih Cm))
+        (when (evar 3) (seq (assign 3 (ebin osub (evar 3) (enum (S O)))) ih) (minstr i)))
+      p)))
+
+(def embed (-> CP Cm)
+  (lambda (p CP) (while (enum (S O)) (seq (assign 3 (evar 2)) (disp p)))))

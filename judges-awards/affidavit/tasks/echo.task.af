@@ -1,0 +1,25 @@
+; ============================================================================
+;  echo.task.af ── 課題: 入力をそのまま出力する
+;
+;  問題そのものを命題として書く。テストケースはない。
+;
+;    task inp o :=  inp が 0 を含まない  →  o = obs (rev inp) true
+;
+;  o は観測(出力テープと停止)。出力テープは新しい順に積まれるので、
+;  「inp を先頭から順に書いて止まった」は obs (rev inp) true になる。
+;  0 は入力の終わりの印として使ってよい(だから前提に入れる)。
+;
+;  課題ファイルは言語よりも機械よりも前に読み込まれる。どの言語で解いてもよい。
+;    affidavit task tasks/echo.task.af lang/notary tasks/echo.notary.af
+; ============================================================================
+
+; どの要素も 0 でない
+(def nonzero (-> List Bool)
+  (lambda (l List)
+    (List_rec (lambda (_ List) Bool) true
+      (lambda ((x Nat) (r List) (ih Bool)) (and (Nat_rec (lambda (_ Nat) Bool) false (lambda ((k Nat) (_ Bool)) true) x) ih))
+      l)))
+
+(def task (-> List (-> Obs Type0))
+  (lambda ((inp List) (o Obs))
+    (-> (Eq Bool (nonzero inp) true) (Eq Obs o (obs (rev inp) true)))))

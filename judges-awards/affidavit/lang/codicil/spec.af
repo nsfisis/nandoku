@@ -1,0 +1,112 @@
+; ============================================================================
+;  codicil/spec.af ── Codicil の仕様: 構文と意味
+;
+;  Codicil は、ブロック構造(逐次・分岐・繰り返し)を持つ言語。goto はない。
+;  このファイルも RISC 機械がまだ存在しない環境で読み込まれる。
+;
+;    (assign v e)    変数 v := e
+;    (store a e)     変数番号 a := e(配列)
+;    (read v)        変数 v := 入力の次のバイト(尽きていたら 0)
+;    (write e)       e をバイトとして出力
+;    (stop)          停止
+;    (skip)          何もしない
+;    (seq s t)       s を実行し、続けて t
+;    (when e s t)    e ≠ 0 なら s、e = 0 なら t
+;    (while e s)     e ≠ 0 のあいだ s を繰り返す
+;
+;    式は Notary と同じ: (enum n) (evar v) (eload e) (ebin op e1 e2)、
+;    op は oadd osub(0 で止まる) omul odiv omod(0 で割ると商 0・剰余は被除数)
+;
+;  意味は大ステップで書く。fuel は「繰り返しを何周まで回ってよいか」で、while の 1 周ごとに 1 減る。
+;  使い切ったら、そこまでの出力を持って「まだ終わっていない」となる。
+; ============================================================================
+
+; ============================================================================
+;  ① 構文
+; ============================================================================
+(inductive Op 0 (oadd) (osub) (omul) (odiv) (omod))
+(inductive Ex 0 (enum (n Nat)) (evar (v Nat)) (ebin (o Op) (x Ex) (y Ex)) (eload (x Ex)))
+(inductive Cm 0
+  (assign (v Nat) (e Ex))
+  (store (a Ex) (e Ex))
+  (read (v Nat))
+  (write (e Ex))
+  (stop)
+  (skip)
+  (seq (s Cm) (t Cm))
+  (when (e Ex) (s Cm) (t Cm))
+  (while (e Ex) (s Cm)))
+
+; ============================================================================
+;  ② 意味(spec)。std.lang の道具だけで書く。
+; ============================================================================
+(def opf (-> Op (-> Nat (-> Nat Nat)))
+  (lambda ((o Op) (x Nat) (y Nat))
+    (Op_rec (lambda (_ Op) Nat) (plus x y) (monus x y) (times x y) (div x y) (mod x y) o)))
+
+(def eval (-> Ex (-> (-> Nat Nat) Nat))
+  (lambda ((e Ex) (V (-> Nat Nat)))
+    (Ex_rec (lambda (_ Ex) Nat)
+      (lambda (n Nat) n)
+      (lambda (v Nat) (get V v))
+      (lambda ((o Op) (x Ex) (y Ex) (ix Nat) (iy Nat)) (opf o ix iy))
+      (lambda ((x Ex) (ix Nat)) (get V ix))
+      e)))
+
+; 実行の状態: 続行中 / 停止した(stop)/ fuel 切れ
+(inductive Fl 0 (going) (stopped) (tired))
+
+; 状態: 変数・入力・出力(新しい順)・状態
+(inductive WS 0 (ws (vars (-> Nat Nat)) (inp List) (out List) (fl Fl)))
+(def wV (-> WS (-> Nat Nat)) (lambda (x WS) (WS_rec (lambda (_ WS) (-> Nat Nat)) (lambda ((V (-> Nat Nat)) (i List) (o List) (f Fl)) V) x)))
+(def wI (-> WS List) (lambda (x WS) (WS_rec (lambda (_ WS) List) (lambda ((V (-> Nat Nat)) (i List) (o List) (f Fl)) i) x)))
+(def wO (-> WS List) (lambda (x WS) (WS_rec (lambda (_ WS) List) (lambda ((V (-> Nat Nat)) (i List) (o List) (f Fl)) o) x)))
+(def wF (-> WS Fl) (lambda (x WS) (WS_rec (lambda (_ WS) Fl) (lambda ((V (-> Nat Nat)) (i List) (o List) (f Fl)) f) x)))
+
+; x が続行中なら k x、そうでなければ x のまま(停止と fuel 切れは外側へ伝わる)。
+; x を一度だけ分解する(計算の重複を避ける)。
+(def andThen (-> WS (-> (-> WS WS) WS))
+  (lambda ((x WS) (k (-> WS WS)))
+    (WS_rec (lambda (_ WS) WS)
+      (lambda ((V (-> Nat Nat)) (i List) (o List) (f Fl))
+        (Fl_rec (lambda (_ Fl) WS) (k (ws V i o f)) (ws V i o f) (ws V i o f) f))
+      x)))
+
+; e = 0 か
+(def zero (-> Ex (-> (-> Nat Nat) Bool)) (lambda ((e Ex) (V (-> Nat Nat))) (eqb (eval e V) O)))
+
+; 文 c を fuel f で実行する
+(def exec (-> Cm (-> Nat (-> WS WS)))
+  (lambda (c Cm)
+    (Cm_rec (lambda (_ Cm) (-> Nat (-> WS WS)))
+      (lambda ((v Nat) (e Ex)) (lambda ((f Nat) (x WS))
+        (ws (upd (wV x) v (eval e (wV x))) (wI x) (wO x) going)))
+      (lambda ((a Ex) (e Ex)) (lambda ((f Nat) (x WS))
+        (ws (upd (wV x) (eval a (wV x)) (eval e (wV x))) (wI x) (wO x) going)))
+      (lambda (v Nat) (lambda ((f Nat) (x WS))
+        (ws (upd (wV x) v (head (wI x))) (rtl (wI x)) (wO x) going)))
+      (lambda (e Ex) (lambda ((f Nat) (x WS))
+        (ws (wV x) (wI x) (cons (eval e (wV x)) (wO x)) going)))
+      (lambda ((f Nat) (x WS)) (ws (wV x) (wI x) (wO x) stopped))
+      (lambda ((f Nat) (x WS)) x)
+      (lambda ((s Cm) (t Cm) (is (-> Nat (-> WS WS))) (it (-> Nat (-> WS WS))))
+        (lambda ((f Nat) (x WS)) (andThen (is f x) (it f))))
+      (lambda ((e Ex) (s Cm) (t Cm) (is (-> Nat (-> WS WS))) (it (-> Nat (-> WS WS))))
+        (lambda ((f Nat) (x WS)) (Bool_rec (lambda (_ Bool) WS) (it f x) (is f x) (zero e (wV x)))))
+      (lambda ((e Ex) (s Cm) (is (-> Nat (-> WS WS))))
+        (lambda (f Nat)
+          (Nat_rec (lambda (_ Nat) (-> WS WS))
+            (lambda (x WS) (ws (wV x) (wI x) (wO x) tired))
+            (lambda ((g Nat) (loop (-> WS WS)))
+              (lambda (x WS) (Bool_rec (lambda (_ Bool) WS) x (andThen (is g x) loop) (zero e (wV x)))))
+            f)))
+      c)))
+
+; 観測: 出力と、終わったか(最後まで実行した・stop した)
+(def wobs (-> WS Obs)
+  (lambda (x WS) (obs (wO x) (Fl_rec (lambda (_ Fl) Bool) true true false (wF x)))))
+
+(def winit (-> List WS) (lambda (inp List) (ws (lambda (_ Nat) O) inp nil going)))
+
+(def spec (-> Nat (-> Cm (-> List Obs)))
+  (lambda ((n Nat) (p Cm) (inp List)) (wobs (exec p n (winit inp)))))

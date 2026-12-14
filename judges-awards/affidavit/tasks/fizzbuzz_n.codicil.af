@@ -1,0 +1,387 @@
+; ============================================================================
+;  fizzbuzz_n.codicil.af ── fizzbuzz_n 課題の Codicil による解答: プログラムと、その証明
+;
+;  プログラム: 変数 0 = i(いま書く行の番号)、変数 1 = c(残りの行数)。
+;    i := 1、c := 入力の 1 バイト目(空なら 0)、c ≠ 0 のあいだ「i 行目を書き、i := 1 + i、c := c - 1」。
+;    c を数え下ろすので、繰り返しの判定は c そのものの eqb c O で、c - 1 は S k から k に簡約される。
+;    (i := 1 + i と足す順を逆にしておくと、plus 1 i が S i に簡約される。)
+;
+;  1 行の本体(fzn_line)は、課題の line と decimal 3 を形の上でそのまま写したもの:
+;    15・3・5 の倍数の判定は同じ式 (mod i 15) … を使い、数字は decimal を Nat_rec で写した
+;    fzn_dig k e(decimal k の各段の判定 div n 10 = 0 を、式 (ebin odiv e 10) で行う)で書く。
+;    そのため分岐の条件がプログラム側と課題側で同じ項になり、真偽値で場合分けすれば両辺は計算で一致する。
+;
+;  fuel は while の周回数: 1 行につき 1 周、最後に c = 0 を見て抜ける判定に 1 周分。 fuel inp = S n。
+;
+;  補題:
+;    fzn_ra_lapp  rev_app (lapp a b) out = rev_app b (rev_app a out)(出力テープは新しい順に積まれる)
+;    fzn_dig_ok   fzn_dig k e を実行すると、テープに decimal k (e の値) が積まれ、変数は変わらない
+;    fzn_line_ok  1 行の本体を実行すると、テープに line (変数 0) が積まれ、変数は変わらない
+;    fzn_loop     不変条件: 変数 0 = S j、変数 1 = c、テープ = rev (lines j) の状態から、
+;                 while を S c で実行すると終わっており、テープは rev (lines (c + j))。
+;                 c についての帰納法で、j と V は一般化しておく。1 周ごとに
+;                 rev_app (line (S j)) (rev (lines j)) = rev (lines (S j)) と書き換える。
+;                 1 行の本体と line は変数 B・L に一般化して述べ(fzn_lines L = lines を L で)、
+;                 最後に B = fzn_line、L = line を入れる。具体的なままだと、カーネルの変換判定が
+;                 比べるたびに line とプログラムの意味を展開し、検査が 150 秒かかる(一般化して 13 秒)。
+;    最後に j = 0 で、c + 0 = c(plus_n_O)。
+;
+;    affidavit task tasks/fizzbuzz_n.task.af lang/codicil tasks/fizzbuzz_n.codicil.af
+; ============================================================================
+
+; ---------------------------------------------------------------------------
+;  プログラム
+; ---------------------------------------------------------------------------
+
+; decimal k を写した数字の書き出し: e / 10 = 0 なら 1 桁、そうでなければ上の桁(k-1 桁まで)と一の位
+(def fzn_dig (-> Nat (-> Ex Cm))
+  (lambda (k Nat)
+    (Nat_rec (lambda (_ Nat) (-> Ex Cm))
+      (lambda (e Ex) skip)
+      (lambda ((j Nat) (ih (-> Ex Cm)))
+        (lambda (e Ex)
+          (when (ebin odiv e (enum 10))
+            (seq (ih (ebin odiv e (enum 10)))
+                 (write (ebin oadd (enum 48) (ebin omod e (enum 10)))))
+            (write (ebin oadd (enum 48) e)))))
+      k)))
+
+(def fzn_fizz Cm (seq (write (enum 70)) (seq (write (enum 105)) (seq (write (enum 122)) (write (enum 122))))))
+(def fzn_buzz Cm (seq (write (enum 66)) (seq (write (enum 117)) (seq (write (enum 122)) (write (enum 122))))))
+
+; 5 の倍数なら Buzz、そうでなければ数字
+(def fzn_w5 Cm (when (ebin omod (evar 0) (enum 5)) (fzn_dig (S (S (S O))) (evar 0)) fzn_buzz))
+; 3 の倍数なら Fizz
+(def fzn_w3 Cm (when (ebin omod (evar 0) (enum 3)) fzn_w5 fzn_fizz))
+; 15 の倍数なら FizzBuzz
+(def fzn_w15 Cm (when (ebin omod (evar 0) (enum 15)) fzn_w3 (seq fzn_fizz fzn_buzz)))
+
+; i 行目(変数 0 = i)と改行
+(def fzn_line Cm (seq fzn_w15 (write (enum 10))))
+
+; 繰り返し: c ≠ 0 のあいだ 1 行書いて i := 1 + i、c := c - 1
+(def fzn_inc Cm
+  (seq (assign 0 (ebin oadd (enum 1) (evar 0)))
+       (assign 1 (ebin osub (evar 1) (enum 1)))))
+(def fzn_loopcm Cm (while (evar 1) (seq fzn_line fzn_inc)))
+
+(def main Cm (seq (assign 0 (enum 1)) (seq (read 1) fzn_loopcm)))
+
+(def fuel (-> List Nat) (lambda (inp List) (S (head inp))))
+
+; ---------------------------------------------------------------------------
+;  証明
+; ---------------------------------------------------------------------------
+
+; 新しい順のテープに lapp a b を積む = a を積んでから b を積む
+(def fzn_ra_lapp
+  (forall (a List) (forall (b List) (forall (out List)
+    (Eq List (rev_app (lapp a b) out) (rev_app b (rev_app a out))))))
+  (lambda (a List)
+    (List_rec
+      (lambda (a List) (forall (b List) (forall (out List)
+        (Eq List (rev_app (lapp a b) out) (rev_app b (rev_app a out))))))
+      (lambda ((b List) (out List)) (refl List (rev_app b out)))
+      (lambda ((x Nat) (r List)
+               (ih (forall (b List) (forall (out List)
+                     (Eq List (rev_app (lapp r b) out) (rev_app b (rev_app r out)))))))
+        (lambda ((b List) (out List)) (ih b (cons x out))))
+      a)))
+
+; 数字: fzn_dig k e を実行すると decimal k (e の値) が積まれる。k についての帰納法
+(def fzn_dig_ok
+  (forall (k Nat) (forall (e Ex) (forall (V (-> Nat Nat)) (forall (inp List) (forall (out List) (forall (f Nat)
+    (Eq WS (exec (fzn_dig k e) f (ws V inp out going))
+           (ws V inp (rev_app (decimal k (eval e V)) out) going))))))))
+  (lambda (k Nat)
+    (Nat_rec
+      (lambda (k Nat) (forall (e Ex) (forall (V (-> Nat Nat)) (forall (inp List) (forall (out List) (forall (f Nat)
+        (Eq WS (exec (fzn_dig k e) f (ws V inp out going))
+               (ws V inp (rev_app (decimal k (eval e V)) out) going))))))))
+      ; 0 桁: 何もしない
+      (lambda ((e Ex) (V (-> Nat Nat)) (inp List) (out List) (f Nat))
+        (refl WS (ws V inp out going)))
+      (lambda ((j Nat)
+               (ih (forall (e Ex) (forall (V (-> Nat Nat)) (forall (inp List) (forall (out List) (forall (f Nat)
+                     (Eq WS (exec (fzn_dig j e) f (ws V inp out going))
+                            (ws V inp (rev_app (decimal j (eval e V)) out) going)))))))))
+        (lambda ((e Ex) (V (-> Nat Nat)) (inp List) (out List) (f Nat))
+          ; 判定 div n 10 = 0 の真偽値で場合分け
+          (Bool_rec
+            (lambda (b Bool)
+              (Eq WS
+                (Bool_rec (lambda (_ Bool) WS)
+                  (exec (write (ebin oadd (enum 48) e)) f (ws V inp out going))
+                  (exec (seq (fzn_dig j (ebin odiv e (enum 10)))
+                             (write (ebin oadd (enum 48) (ebin omod e (enum 10)))))
+                        f (ws V inp out going))
+                  b)
+                (ws V inp
+                  (rev_app
+                    (Bool_rec (lambda (_ Bool) List)
+                      (cons (plus 48 (eval e V)) nil)
+                      (lapp (decimal j (div (eval e V) 10)) (cons (plus 48 (mod (eval e V) 10)) nil))
+                      b)
+                    out)
+                  going)))
+            ; 1 桁
+            (refl WS (ws V inp (cons (plus 48 (eval e V)) out) going))
+            ; 上の桁を積み(帰納法の仮定)、一の位を積む
+            (trans WS
+              (andThen (exec (fzn_dig j (ebin odiv e (enum 10))) f (ws V inp out going))
+                       (exec (write (ebin oadd (enum 48) (ebin omod e (enum 10)))) f))
+              (ws V inp (rev_app (cons (plus 48 (mod (eval e V) 10)) nil)
+                                 (rev_app (decimal j (div (eval e V) 10)) out)) going)
+              (ws V inp (rev_app (lapp (decimal j (div (eval e V) 10)) (cons (plus 48 (mod (eval e V) 10)) nil)) out) going)
+              (cong WS WS
+                (lambda (w WS) (andThen w (exec (write (ebin oadd (enum 48) (ebin omod e (enum 10)))) f)))
+                (exec (fzn_dig j (ebin odiv e (enum 10))) f (ws V inp out going))
+                (ws V inp (rev_app (decimal j (div (eval e V) 10)) out) going)
+                (ih (ebin odiv e (enum 10)) V inp out f))
+              (cong List WS (lambda (t List) (ws V inp t going))
+                (rev_app (cons (plus 48 (mod (eval e V) 10)) nil)
+                         (rev_app (decimal j (div (eval e V) 10)) out))
+                (rev_app (lapp (decimal j (div (eval e V) 10)) (cons (plus 48 (mod (eval e V) 10)) nil)) out)
+                (eq_sym List
+                  (rev_app (lapp (decimal j (div (eval e V) 10)) (cons (plus 48 (mod (eval e V) 10)) nil)) out)
+                  (rev_app (cons (plus 48 (mod (eval e V) 10)) nil)
+                           (rev_app (decimal j (div (eval e V) 10)) out))
+                  (fzn_ra_lapp (decimal j (div (eval e V) 10)) (cons (plus 48 (mod (eval e V) 10)) nil) out))))
+            (eqb (div (eval e V) 10) O))))
+      k)))
+
+; 5 の倍数か
+(def fzn_w5_ok
+  (forall (V (-> Nat Nat)) (forall (inp List) (forall (out List) (forall (f Nat)
+    (Eq WS (exec fzn_w5 f (ws V inp out going))
+           (ws V inp (rev_app (Bool_rec (lambda (_ Bool) List) Buzz (decimal 3 (V 0)) (eqb (mod (V 0) 5) O)) out) going))))))
+  (lambda ((V (-> Nat Nat)) (inp List) (out List) (f Nat))
+    (Bool_rec
+      (lambda (b Bool)
+        (Eq WS
+          (Bool_rec (lambda (_ Bool) WS)
+            (exec fzn_buzz f (ws V inp out going))
+            (exec (fzn_dig (S (S (S O))) (evar 0)) f (ws V inp out going))
+            b)
+          (ws V inp (rev_app (Bool_rec (lambda (_ Bool) List) Buzz (decimal 3 (V 0)) b) out) going)))
+      (refl WS (ws V inp (rev_app Buzz out) going))
+      (fzn_dig_ok (S (S (S O))) (evar 0) V inp out f)
+      (eqb (mod (V 0) 5) O))))
+
+; 3 の倍数か
+(def fzn_w3_ok
+  (forall (V (-> Nat Nat)) (forall (inp List) (forall (out List) (forall (f Nat)
+    (Eq WS (exec fzn_w3 f (ws V inp out going))
+           (ws V inp (rev_app
+             (Bool_rec (lambda (_ Bool) List)
+               Fizz
+               (Bool_rec (lambda (_ Bool) List) Buzz (decimal 3 (V 0)) (eqb (mod (V 0) 5) O))
+               (eqb (mod (V 0) 3) O))
+             out) going))))))
+  (lambda ((V (-> Nat Nat)) (inp List) (out List) (f Nat))
+    (Bool_rec
+      (lambda (b Bool)
+        (Eq WS
+          (Bool_rec (lambda (_ Bool) WS)
+            (exec fzn_fizz f (ws V inp out going))
+            (exec fzn_w5 f (ws V inp out going))
+            b)
+          (ws V inp (rev_app
+            (Bool_rec (lambda (_ Bool) List)
+              Fizz
+              (Bool_rec (lambda (_ Bool) List) Buzz (decimal 3 (V 0)) (eqb (mod (V 0) 5) O))
+              b)
+            out) going)))
+      (refl WS (ws V inp (rev_app Fizz out) going))
+      (fzn_w5_ok V inp out f)
+      (eqb (mod (V 0) 3) O))))
+
+; 15 の倍数か
+(def fzn_w15_ok
+  (forall (V (-> Nat Nat)) (forall (inp List) (forall (out List) (forall (f Nat)
+    (Eq WS (exec fzn_w15 f (ws V inp out going))
+           (ws V inp (rev_app
+             (Bool_rec (lambda (_ Bool) List)
+               (lapp Fizz Buzz)
+               (Bool_rec (lambda (_ Bool) List)
+                 Fizz
+                 (Bool_rec (lambda (_ Bool) List) Buzz (decimal 3 (V 0)) (eqb (mod (V 0) 5) O))
+                 (eqb (mod (V 0) 3) O))
+               (eqb (mod (V 0) 15) O))
+             out) going))))))
+  (lambda ((V (-> Nat Nat)) (inp List) (out List) (f Nat))
+    (Bool_rec
+      (lambda (b Bool)
+        (Eq WS
+          (Bool_rec (lambda (_ Bool) WS)
+            (exec (seq fzn_fizz fzn_buzz) f (ws V inp out going))
+            (exec fzn_w3 f (ws V inp out going))
+            b)
+          (ws V inp (rev_app
+            (Bool_rec (lambda (_ Bool) List)
+              (lapp Fizz Buzz)
+              (Bool_rec (lambda (_ Bool) List)
+                Fizz
+                (Bool_rec (lambda (_ Bool) List) Buzz (decimal 3 (V 0)) (eqb (mod (V 0) 5) O))
+                (eqb (mod (V 0) 3) O))
+              b)
+            out) going)))
+      (refl WS (ws V inp (rev_app (lapp Fizz Buzz) out) going))
+      (fzn_w3_ok V inp out f)
+      (eqb (mod (V 0) 15) O))))
+
+; 1 行: テープに line (変数 0) が積まれ、変数は変わらない
+(def fzn_line_ok
+  (forall (V (-> Nat Nat)) (forall (inp List) (forall (out List) (forall (f Nat)
+    (Eq WS (exec fzn_line f (ws V inp out going))
+           (ws V inp (rev_app (line (V 0)) out) going))))))
+  (lambda ((V (-> Nat Nat)) (inp List) (out List) (f Nat))
+    (trans WS
+      (andThen (exec fzn_w15 f (ws V inp out going)) (exec (write (enum 10)) f))
+      (ws V inp (rev_app (cons 10 nil)
+                  (rev_app
+                    (Bool_rec (lambda (_ Bool) List)
+                      (lapp Fizz Buzz)
+                      (Bool_rec (lambda (_ Bool) List)
+                        Fizz
+                        (Bool_rec (lambda (_ Bool) List) Buzz (decimal 3 (V 0)) (eqb (mod (V 0) 5) O))
+                        (eqb (mod (V 0) 3) O))
+                      (eqb (mod (V 0) 15) O))
+                    out)) going)
+      (ws V inp (rev_app (line (V 0)) out) going)
+      (cong WS WS (lambda (w WS) (andThen w (exec (write (enum 10)) f)))
+        (exec fzn_w15 f (ws V inp out going))
+        (ws V inp (rev_app
+          (Bool_rec (lambda (_ Bool) List)
+            (lapp Fizz Buzz)
+            (Bool_rec (lambda (_ Bool) List)
+              Fizz
+              (Bool_rec (lambda (_ Bool) List) Buzz (decimal 3 (V 0)) (eqb (mod (V 0) 5) O))
+              (eqb (mod (V 0) 3) O))
+            (eqb (mod (V 0) 15) O))
+          out) going)
+        (fzn_w15_ok V inp out f))
+      (cong List WS (lambda (t List) (ws V inp t going))
+        (rev_app (cons 10 nil)
+          (rev_app
+            (Bool_rec (lambda (_ Bool) List)
+              (lapp Fizz Buzz)
+              (Bool_rec (lambda (_ Bool) List)
+                Fizz
+                (Bool_rec (lambda (_ Bool) List) Buzz (decimal 3 (V 0)) (eqb (mod (V 0) 5) O))
+                (eqb (mod (V 0) 3) O))
+              (eqb (mod (V 0) 15) O))
+            out))
+        (rev_app (line (V 0)) out)
+        (eq_sym List (rev_app (line (V 0)) out)
+          (rev_app (cons 10 nil)
+            (rev_app
+              (Bool_rec (lambda (_ Bool) List)
+                (lapp Fizz Buzz)
+                (Bool_rec (lambda (_ Bool) List)
+                  Fizz
+                  (Bool_rec (lambda (_ Bool) List) Buzz (decimal 3 (V 0)) (eqb (mod (V 0) 5) O))
+                  (eqb (mod (V 0) 3) O))
+                (eqb (mod (V 0) 15) O))
+              out))
+          (fzn_ra_lapp
+            (Bool_rec (lambda (_ Bool) List)
+              (lapp Fizz Buzz)
+              (Bool_rec (lambda (_ Bool) List)
+                Fizz
+                (Bool_rec (lambda (_ Bool) List) Buzz (decimal 3 (V 0)) (eqb (mod (V 0) 5) O))
+                (eqb (mod (V 0) 3) O))
+              (eqb (mod (V 0) 15) O))
+            (cons 10 nil) out))))))
+
+; lines を、行の中身 L について一般化したもの(lines = fzn_lines line)
+(def fzn_lines (-> (-> Nat List) (-> Nat List))
+  (lambda ((L (-> Nat List)) (n Nat))
+    (Nat_rec (lambda (_ Nat) List) nil (lambda ((k Nat) (ih List)) (lapp ih (L (S k)))) n)))
+
+; ループの不変条件。1 行の本体 B と行の中身 L を一般化して述べる
+; (カーネルの変換判定は両辺を頭部正規形にしてから比べるので、具体的な line や fzn_line が
+;  型に現れると比べるたびに展開される。変数のままにしておけば比較は安い)。
+;   B を実行すると、変数を変えずにテープへ L (変数 0) が積まれる
+;   ⟹ 変数 0 = S j、変数 1 = c、テープ = rev (fzn_lines L j) から、while を S c で実行すると
+;      終わっており、テープは rev (fzn_lines L (c + j))
+(def fzn_loop
+  (forall (B Cm) (forall (L (-> Nat List))
+  (-> (forall (V (-> Nat Nat)) (forall (inp List) (forall (out List) (forall (f Nat)
+        (Eq WS (exec B f (ws V inp out going)) (ws V inp (rev_app (L (V 0)) out) going))))))
+  (forall (c Nat) (forall (j Nat) (forall (V (-> Nat Nat)) (forall (inp List)
+    (Eq Obs (wobs (exec (while (evar 1) (seq B fzn_inc)) (S c) (ws (upd (upd V 0 (S j)) 1 c) inp (rev (fzn_lines L j)) going)))
+            (obs (rev (fzn_lines L (plus c j))) true)))))))))
+  (lambda ((B Cm) (L (-> Nat List))
+           (hB (forall (V (-> Nat Nat)) (forall (inp List) (forall (out List) (forall (f Nat)
+                 (Eq WS (exec B f (ws V inp out going)) (ws V inp (rev_app (L (V 0)) out) going)))))))
+           (c Nat))
+    (Nat_rec
+      (lambda (c Nat) (forall (j Nat) (forall (V (-> Nat Nat)) (forall (inp List)
+        (Eq Obs (wobs (exec (while (evar 1) (seq B fzn_inc)) (S c) (ws (upd (upd V 0 (S j)) 1 c) inp (rev (fzn_lines L j)) going)))
+                (obs (rev (fzn_lines L (plus c j))) true))))))
+      ; c = 0: 繰り返しを抜ける
+      (lambda ((j Nat) (V (-> Nat Nat)) (inp List))
+        (refl Obs (obs (rev (fzn_lines L j)) true)))
+      (lambda ((k Nat)
+               (ih (forall (j Nat) (forall (V (-> Nat Nat)) (forall (inp List)
+                     (Eq Obs (wobs (exec (while (evar 1) (seq B fzn_inc)) (S k) (ws (upd (upd V 0 (S j)) 1 k) inp (rev (fzn_lines L j)) going)))
+                             (obs (rev (fzn_lines L (plus k j))) true)))))))
+        (lambda ((j Nat) (V (-> Nat Nat)) (inp List))
+          ; 1 周: 1 行書いて(hB)、テープを rev (fzn_lines L (S j)) に書き換え、残り k 周(ih)
+          (trans Obs
+            (wobs (andThen
+                    (andThen (exec B (S k) (ws (upd (upd V 0 (S j)) 1 (S k)) inp (rev (fzn_lines L j)) going))
+                             (exec fzn_inc (S k)))
+                    (exec (while (evar 1) (seq B fzn_inc)) (S k))))
+            (wobs (exec (while (evar 1) (seq B fzn_inc)) (S k)
+                    (ws (upd (upd (upd (upd V 0 (S j)) 1 (S k)) 0 (S (S j))) 1 k) inp
+                        (rev_app (L (S j)) (rev (fzn_lines L j))) going)))
+            (obs (rev (fzn_lines L (plus (S k) j))) true)
+            (cong WS Obs
+              (lambda (w WS)
+                (wobs (andThen (andThen w (exec fzn_inc (S k)))
+                               (exec (while (evar 1) (seq B fzn_inc)) (S k)))))
+              (exec B (S k) (ws (upd (upd V 0 (S j)) 1 (S k)) inp (rev (fzn_lines L j)) going))
+              (ws (upd (upd V 0 (S j)) 1 (S k)) inp (rev_app (L (S j)) (rev (fzn_lines L j))) going)
+              (hB (upd (upd V 0 (S j)) 1 (S k)) inp (rev (fzn_lines L j)) (S k)))
+            (trans Obs
+              (wobs (exec (while (evar 1) (seq B fzn_inc)) (S k)
+                      (ws (upd (upd (upd (upd V 0 (S j)) 1 (S k)) 0 (S (S j))) 1 k) inp
+                          (rev_app (L (S j)) (rev (fzn_lines L j))) going)))
+              (wobs (exec (while (evar 1) (seq B fzn_inc)) (S k)
+                      (ws (upd (upd (upd (upd V 0 (S j)) 1 (S k)) 0 (S (S j))) 1 k) inp
+                          (rev (fzn_lines L (S j))) going)))
+              (obs (rev (fzn_lines L (plus (S k) j))) true)
+              (cong List Obs
+                (lambda (t List)
+                  (wobs (exec (while (evar 1) (seq B fzn_inc)) (S k)
+                          (ws (upd (upd (upd (upd V 0 (S j)) 1 (S k)) 0 (S (S j))) 1 k) inp t going))))
+                (rev_app (L (S j)) (rev (fzn_lines L j)))
+                (rev (fzn_lines L (S j)))
+                (eq_sym List (rev (fzn_lines L (S j))) (rev_app (L (S j)) (rev (fzn_lines L j)))
+                  (fzn_ra_lapp (fzn_lines L j) (L (S j)) nil)))
+              (trans Obs
+                (wobs (exec (while (evar 1) (seq B fzn_inc)) (S k)
+                        (ws (upd (upd (upd (upd V 0 (S j)) 1 (S k)) 0 (S (S j))) 1 k) inp
+                            (rev (fzn_lines L (S j))) going)))
+                (obs (rev (fzn_lines L (plus k (S j)))) true)
+                (obs (rev (fzn_lines L (plus (S k) j))) true)
+                (ih (S j) (upd (upd V 0 (S j)) 1 (S k)) inp)
+                (cong Nat Obs (lambda (n Nat) (obs (rev (fzn_lines L n)) true))
+                  (plus k (S j)) (S (plus k j))
+                  (plus_n_S k j)))))))
+      c)))
+
+; 課題の命題: 観測 = obs (rev (lines n)) true。不変条件を B = fzn_line、L = line、j = 0 で使い、n + 0 = n
+(def solution (Solves Cm spec main task fuel)
+  (lambda (inp List)
+    (trans Obs
+      (wobs (exec fzn_loopcm (S (head inp))
+              (ws (upd (upd (lambda (_ Nat) O) 0 (S O)) 1 (head inp)) (rtl inp) nil going)))
+      (obs (rev (fzn_lines line (plus (head inp) O))) true)
+      (obs (rev (lines (head inp))) true)
+      (fzn_loop fzn_line line fzn_line_ok (head inp) O (lambda (_ Nat) O) (rtl inp))
+      (cong Nat Obs (lambda (n Nat) (obs (rev (fzn_lines line n)) true))
+        (plus (head inp) O) (head inp)
+        (plus_n_O (head inp))))))

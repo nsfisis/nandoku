@@ -1,0 +1,24 @@
+; ============================================================================
+;  primes.prog.af ── エラトステネスの篩で 100 以下の素数を出す(合成数の印を V[200..] に置く)
+;
+;    affidavit lang/notary examples/primes.prog.af
+; ============================================================================
+
+(def main Pg
+  (pcons (sset 0 (enum 2))                                                  ;  0: i := 2
+  (pcons (sjz (ebin osub (evar 0) (enum 100)) 3)                            ;  1: i ≤ 100 なら 3 へ
+  (pcons shalt                                                              ;  2
+  (pcons (sjz (eload (ebin oadd (enum 200) (evar 0))) 6)                    ;  3: 印がなければ素数 → 6
+  (pcons (sset 0 (ebin oadd (evar 0) (enum 1)))                             ;  4: i := i + 1
+  (pcons (sjmp 1)                                                           ;  5
+  (pcons (sjz (ebin odiv (evar 0) (enum 10)) 8)                             ;  6: 1 桁なら十の位を飛ばす
+  (pcons (sputc (ebin oadd (ebin odiv (evar 0) (enum 10)) (enum 48)))      ;  7: 十の位
+  (pcons (sputc (ebin oadd (ebin omod (evar 0) (enum 10)) (enum 48)))      ;  8: 一の位
+  (pcons (sputc (enum 10))                                                  ;  9: 改行
+  (pcons (sset 1 (ebin omul (evar 0) (evar 0)))                             ; 10: j := i * i
+  (pcons (sjz (ebin osub (evar 1) (enum 100)) 13)                           ; 11: j ≤ 100 なら 13 へ
+  (pcons (sjmp 4)                                                           ; 12: 次の i
+  (pcons (sstore (ebin oadd (enum 200) (evar 1)) (enum 1))                  ; 13: V[200+j] := 1(合成数)
+  (pcons (sset 1 (ebin oadd (evar 1) (evar 0)))                             ; 14: j := j + i
+  (pcons (sjmp 11)                                                          ; 15
+  pnil)))))))))))))))))

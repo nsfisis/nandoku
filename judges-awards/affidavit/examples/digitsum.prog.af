@@ -1,0 +1,17 @@
+; ============================================================================
+;  digitsum.prog.af ── 2 桁の数字を読んで、各桁の和を 10 進で出す
+;
+;    printf 27 | affidavit lang/notary examples/digitsum.prog.af   # 9
+;    printf 99 | affidavit lang/notary examples/digitsum.prog.af   # 18
+; ============================================================================
+
+(def main Pg
+  (pcons (sgetc 0)                                                          ; 0: x := 1 文字目
+  (pcons (sgetc 1)                                                          ; 1: y := 2 文字目
+  (pcons (sset 2 (ebin osub (ebin oadd (evar 0) (evar 1)) (enum 96)))      ; 2: s := x + y - '0' - '0'
+  (pcons (sjz (ebin odiv (evar 2) (enum 10)) 5)                             ; 3: 1 桁なら 5 へ
+  (pcons (sputc (ebin oadd (ebin odiv (evar 2) (enum 10)) (enum 48)))      ; 4: 十の位
+  (pcons (sputc (ebin oadd (ebin omod (evar 2) (enum 10)) (enum 48)))      ; 5: 一の位
+  (pcons (sputc (enum 10))                                                  ; 6: 改行
+  (pcons shalt                                                              ; 7
+  pnil)))))))))

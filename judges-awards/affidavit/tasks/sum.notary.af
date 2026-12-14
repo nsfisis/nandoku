@@ -1,0 +1,86 @@
+; ============================================================================
+;  sum.notary.af ── sum 課題の Notary による解答: プログラムと、その証明
+;
+;  プログラム: 0 が来るまで読んで v1 に足し込み、最後に v1 を 1 回だけ出力して停止する。
+;  歩数 fuel: 1 バイトにつき 4 歩(getc・jz・set・jmp)、最後に 4 歩(getc・jz・putc・halt)。
+;
+;  不変条件(sum_loop): 入力の残り r が 0 を含まないなら、文 0 の状態から sum_cost r 歩で
+;    停止しており、出力テープは [V 1 + total r](V 1 はそれまでの和)。
+;  r についての帰納法で、変数 V は一般化しておく。1 周ごとに和の付け替えに plus_assoc を使う。
+;
+;    affidavit task tasks/sum.task.af lang/notary tasks/sum.notary.af
+; ============================================================================
+
+(def main Pg
+  (pcons (sgetc 0)                              ; 0: c := 次のバイト
+  (pcons (sjz (evar 0) 4)                       ; 1: 尽きたら(0)出力へ
+  (pcons (sset 1 (ebin oadd (evar 1) (evar 0))) ; 2: s := s + c
+  (pcons (sjmp 0)                               ; 3
+  (pcons (sputc (evar 1))                       ; 4: s を出力
+  (pcons shalt                                  ; 5
+  pnil)))))))
+
+; 歩数: nil → 4、cons → 4 + 残り
+(def sum_cost (-> List Nat)
+  (lambda (l List)
+    (List_rec (lambda (_ List) Nat) 4
+      (lambda ((x Nat) (r List) (ih Nat)) (S (S (S (S ih)))))
+      l)))
+
+(def fuel (-> List Nat) sum_cost)
+
+; 1 語だけのテープ
+(def one_word (-> Nat Obs) (lambda (z Nat) (obs (cons z nil) true)))
+
+; ループの不変条件
+(def sum_loop
+  (forall (r List)
+    (-> (Eq Bool (nonzero r) true)
+      (forall (V (-> Nat Nat))
+        (Eq Obs (sobs (nrun (sum_cost r) main (ss V 0 r nil false))) (one_word (plus (V 1) (total r)))))))
+  (lambda (r List)
+    (List_rec
+      (lambda (r List)
+        (-> (Eq Bool (nonzero r) true)
+          (forall (V (-> Nat Nat))
+            (Eq Obs (sobs (nrun (sum_cost r) main (ss V 0 r nil false))) (one_word (plus (V 1) (total r)))))))
+      ; 入力が尽きた: getc は 0、jz で文 4 へ、V 1 を出力して halt。V 1 = V 1 + 0
+      (lambda ((h (Eq Bool (nonzero nil) true)) (V (-> Nat Nat)))
+        (cong Nat Obs one_word (V 1) (plus (V 1) O) (eq_sym Nat (plus (V 1) O) (V 1) (plus_n_O (V 1)))))
+      (lambda ((x Nat) (r List)
+               (ih (-> (Eq Bool (nonzero r) true)
+                     (forall (V (-> Nat Nat))
+                       (Eq Obs (sobs (nrun (sum_cost r) main (ss V 0 r nil false))) (one_word (plus (V 1) (total r))))))))
+        ; x で場合分け: x = 0 は前提に反する、x = S k なら 4 歩で 1 周
+        (Nat_rec
+          (lambda (x Nat)
+            (-> (Eq Bool (and (Nat_rec (lambda (_ Nat) Bool) false (lambda ((k Nat) (_ Bool)) true) x) (nonzero r)) true)
+              (forall (V (-> Nat Nat))
+                (Eq Obs (sobs (nrun (sum_cost (cons x r)) main (ss V 0 (cons x r) nil false)))
+                        (one_word (plus (V 1) (total (cons x r))))))))
+          (lambda ((h (Eq Bool false true)) (V (-> Nat Nat)))
+            (absurdB (Eq Obs (sobs (nrun (sum_cost (cons O r)) main (ss V 0 (cons O r) nil false)))
+                             (one_word (plus (V 1) (total (cons O r)))))
+                     (eq_sym Bool false true h)))
+          (lambda ((k Nat) (_ (-> (Eq Bool (and (Nat_rec (lambda (_ Nat) Bool) false (lambda ((k Nat) (_ Bool)) true) k) (nonzero r)) true)
+                                (forall (V (-> Nat Nat))
+                                  (Eq Obs (sobs (nrun (sum_cost (cons k r)) main (ss V 0 (cons k r) nil false)))
+                                          (one_word (plus (V 1) (total (cons k r)))))))))
+            ; 4 歩後は V' = V[0:=S k][1:=V 1 + S k]。帰納法の仮定の和を付け替える
+            (lambda ((h (Eq Bool (nonzero r) true)) (V (-> Nat Nat)))
+              (trans Obs
+                (sobs (nrun (sum_cost r) main
+                  (ss (upd (upd V 0 (S k)) 1 (plus (V 1) (S k))) 0 r nil false)))
+                (one_word (plus (plus (V 1) (S k)) (total r)))
+                (one_word (plus (V 1) (plus (S k) (total r))))
+                (ih h (upd (upd V 0 (S k)) 1 (plus (V 1) (S k))))
+                (cong Nat Obs one_word
+                  (plus (plus (V 1) (S k)) (total r)) (plus (V 1) (plus (S k) (total r)))
+                  (plus_assoc (V 1) (S k) (total r))))))
+          x))
+      r)))
+
+; 課題の命題: nonzero inp = true → 観測 = obs [total inp] true。ループの補題そのもの(V 1 = 0 から)
+(def solution (Solves Pg spec main task fuel)
+  (lambda ((inp List) (hp (Eq Bool (nonzero inp) true)))
+    (sum_loop inp hp (lambda (_ Nat) O))))

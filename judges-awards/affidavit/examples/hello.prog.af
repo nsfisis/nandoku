@@ -1,0 +1,23 @@
+; ============================================================================
+;  hello.prog.af ── Hello, world!
+;
+;    affidavit lang/notary examples/hello.prog.af
+; ============================================================================
+
+(def main Pg
+  (pcons (sputc (enum 72))     ; H
+  (pcons (sputc (enum 101))    ; e
+  (pcons (sputc (enum 108))    ; l
+  (pcons (sputc (enum 108))    ; l
+  (pcons (sputc (enum 111))    ; o
+  (pcons (sputc (enum 44))     ; ,
+  (pcons (sputc (enum 32))     ;
+  (pcons (sputc (enum 119))    ; w
+  (pcons (sputc (enum 111))    ; o
+  (pcons (sputc (enum 114))    ; r
+  (pcons (sputc (enum 108))    ; l
+  (pcons (sputc (enum 100))    ; d
+  (pcons (sputc (enum 33))     ; !
+  (pcons (sputc (enum 10))     ; \n
+  (pcons shalt
+  pnil))))))))))))))))

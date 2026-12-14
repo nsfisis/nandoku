@@ -1,0 +1,40 @@
+; ============================================================================
+;  fizzbuzz.notary.af ── 課題 FizzBuzz の解答(Notary)
+;
+;  プログラムは examples/fizzbuzz.prog.af と同じ。入力がないので、証明は計算そのもの:
+;  カーネルが spec の上でプログラムを 1500 歩走らせ、観測が課題の文字列と一致することを
+;  定義どおりに確かめる(refl)。
+;
+;    affidavit task tasks/fizzbuzz.task.af lang/notary tasks/fizzbuzz.notary.af
+; ============================================================================
+
+(def main Pg
+  (pcons (sset 0 (enum 1))                                                  ;  0: i := 1
+  (pcons (sjz (ebin osub (evar 0) (enum 100)) 3)                            ;  1: i ≤ 100 なら 3 へ
+  (pcons shalt                                                              ;  2: 終わり
+  (pcons (sjz (ebin omod (evar 0) (enum 15)) 10)                            ;  3: 15 の倍数 → FizzBuzz
+  (pcons (sjz (ebin omod (evar 0) (enum 3)) 19)                             ;  4: 3 の倍数 → Fizz
+  (pcons (sjz (ebin omod (evar 0) (enum 5)) 24)                             ;  5: 5 の倍数 → Buzz
+  (pcons (sjz (ebin odiv (evar 0) (enum 10)) 8)                             ;  6: 1 桁なら十の位を飛ばす
+  (pcons (sputc (ebin oadd (ebin odiv (evar 0) (enum 10)) (enum 48)))      ;  7: 十の位
+  (pcons (sputc (ebin oadd (ebin omod (evar 0) (enum 10)) (enum 48)))      ;  8: 一の位
+  (pcons (sjmp 28)                                                          ;  9
+  (pcons (sputc (enum 70))  (pcons (sputc (enum 105))                      ; 10: F i
+  (pcons (sputc (enum 122)) (pcons (sputc (enum 122))                      ; 12: z z
+  (pcons (sputc (enum 66))  (pcons (sputc (enum 117))                      ; 14: B u
+  (pcons (sputc (enum 122)) (pcons (sputc (enum 122))                      ; 16: z z
+  (pcons (sjmp 28)                                                          ; 18
+  (pcons (sputc (enum 70))  (pcons (sputc (enum 105))                      ; 19: F i
+  (pcons (sputc (enum 122)) (pcons (sputc (enum 122))                      ; 21: z z
+  (pcons (sjmp 28)                                                          ; 23
+  (pcons (sputc (enum 66))  (pcons (sputc (enum 117))                      ; 24: B u
+  (pcons (sputc (enum 122)) (pcons (sputc (enum 122))                      ; 26: z z
+  (pcons (sputc (enum 10))                                                  ; 28: 改行
+  (pcons (sset 0 (ebin oadd (evar 0) (enum 1)))                             ; 29: i := i + 1
+  (pcons (sjmp 1)                                                           ; 30
+  pnil))))))))))))))))))))))))))))))))
+
+(def fuel (-> List Nat) (lambda (inp List) 1500))
+
+(def solution (Solves Pg spec main task fuel)
+  (lambda (inp List) (refl Obs (obs (rev fizzbuzz) true))))

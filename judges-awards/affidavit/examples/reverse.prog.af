@@ -1,0 +1,19 @@
+; ============================================================================
+;  reverse.prog.af ── 入力を逆順に出す(配列 V[100..] に溜める)
+;
+;    printf stressed | affidavit lang/notary examples/reverse.prog.af   # desserts
+; ============================================================================
+
+(def main Pg
+  (pcons (sset 0 (enum 0))                                                  ;  0: n := 0
+  (pcons (sgetc 1)                                                          ;  1: c := 次のバイト
+  (pcons (sjz (evar 1) 6)                                                   ;  2: 尽きたら(0)出力へ
+  (pcons (sstore (ebin oadd (enum 100) (evar 0)) (evar 1))                  ;  3: V[100+n] := c
+  (pcons (sset 0 (ebin oadd (evar 0) (enum 1)))                             ;  4: n := n + 1
+  (pcons (sjmp 1)                                                           ;  5
+  (pcons (sjz (evar 0) 10)                                                  ;  6: n = 0 なら終わり
+  (pcons (sset 0 (ebin osub (evar 0) (enum 1)))                             ;  7: n := n - 1
+  (pcons (sputc (eload (ebin oadd (enum 100) (evar 0))))                    ;  8: V[100+n] を出力
+  (pcons (sjmp 6)                                                           ;  9
+  (pcons shalt                                                              ; 10
+  pnil))))))))))))

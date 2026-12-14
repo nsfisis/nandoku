@@ -1,0 +1,48 @@
+; ============================================================================
+;  sort.task.af ── 課題: 入力のバイトを小さい順に並べ替えて出力する
+;
+;  正解の出力を書くのではなく、並べ替えの性質そのものを命題として書く:
+;
+;    task inp o :=  inp が 0 を含まないバイト列  →
+;                     ① 止まっている
+;                     ② 出力(書いた順)は昇順
+;                     ③ どの値 x についても、出力に x が現れる回数 = 入力に x が現れる回数
+;
+;  ② と ③ を合わせると「出力は入力の並べ替えで、昇順」。これがソートの定義である。
+;  どんな並べ方で書いてもよいが、どの入力でもこの三つが成り立たなければならない。
+;
+;    affidavit task tasks/sort.task.af lang/codicil tasks/sort.codicil.af
+; ============================================================================
+
+; A かつ B(Bool で添字づけた関数として表す: true に A、false に B の証明を返す)
+(def both (-> Type0 (-> Type0 Type0))
+  (lambda ((A Type0) (B Type0)) (forall (b Bool) (Bool_rec (lambda (_ Bool) Type0) A B b))))
+
+; どの要素も 1..255(0 は入力の終わりの印、stdin はバイト列)
+(def bytes (-> List Bool)
+  (lambda (l List)
+    (List_rec (lambda (_ List) Bool) true
+      (lambda ((x Nat) (r List) (ih Bool)) (and (and (lt O x) (lt x 256)) ih))
+      l)))
+
+; 昇順: 隣り合う二つがいつも a ≤ b
+(def sorted (-> List Bool)
+  (lambda (l List)
+    (List_rec (lambda (_ List) Bool) true
+      (lambda ((a Nat) (r List) (ih Bool))
+        (and (List_rec (lambda (_ List) Bool) true (lambda ((b Nat) (t List) (_ Bool)) (leb a b)) r) ih))
+      l)))
+
+; x が l に現れる回数
+(def count (-> Nat (-> List Nat))
+  (lambda ((x Nat) (l List))
+    (List_rec (lambda (_ List) Nat) O
+      (lambda ((y Nat) (r List) (ih Nat)) (Bool_rec (lambda (_ Bool) Nat) (S ih) ih (eqb x y)))
+      l)))
+
+(def task (-> List (-> Obs Type0))
+  (lambda ((inp List) (o Obs))
+    (-> (Eq Bool (bytes inp) true)
+      (both (Eq Bool (oHalted o) true)
+        (both (Eq Bool (sorted (rev (oOut o))) true)
+              (forall (x Nat) (Eq Nat (count x (rev (oOut o))) (count x inp))))))))

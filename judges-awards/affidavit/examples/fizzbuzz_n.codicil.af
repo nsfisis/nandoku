@@ -1,0 +1,43 @@
+; ============================================================================
+;  fizzbuzz_n.codicil.af ── 入力で与えた n まで FizzBuzz(Codicil)
+;
+;    printf '\017' | affidavit lang/codicil examples/fizzbuzz_n.codicil.af   # n = 15
+;
+;  tasks/fizzbuzz_n.codicil.af と同じプログラム。あちらには、すべての n について
+;  課題 tasks/fizzbuzz_n.task.af を満たすことの証明が付いている。
+;  変数 0 = i、変数 1 = 残りの行数。
+; ============================================================================
+
+(def fzn_dig (-> Nat (-> Ex Cm))
+  (lambda (k Nat)
+    (Nat_rec (lambda (_ Nat) (-> Ex Cm))
+      (lambda (e Ex) skip)
+      (lambda ((j Nat) (ih (-> Ex Cm)))
+        (lambda (e Ex)
+          (when (ebin odiv e (enum 10))
+            (seq (ih (ebin odiv e (enum 10)))
+                 (write (ebin oadd (enum 48) (ebin omod e (enum 10)))))
+            (write (ebin oadd (enum 48) e)))))
+      k)))
+
+(def fzn_fizz Cm (seq (write (enum 70)) (seq (write (enum 105)) (seq (write (enum 122)) (write (enum 122))))))
+(def fzn_buzz Cm (seq (write (enum 66)) (seq (write (enum 117)) (seq (write (enum 122)) (write (enum 122))))))
+
+; 5 の倍数なら Buzz、そうでなければ数字
+(def fzn_w5 Cm (when (ebin omod (evar 0) (enum 5)) (fzn_dig (S (S (S O))) (evar 0)) fzn_buzz))
+; 3 の倍数なら Fizz
+(def fzn_w3 Cm (when (ebin omod (evar 0) (enum 3)) fzn_w5 fzn_fizz))
+; 15 の倍数なら FizzBuzz
+(def fzn_w15 Cm (when (ebin omod (evar 0) (enum 15)) fzn_w3 (seq fzn_fizz fzn_buzz)))
+
+; i 行目(変数 0 = i)と改行
+(def fzn_line Cm (seq fzn_w15 (write (enum 10))))
+
+; 繰り返し: c ≠ 0 のあいだ 1 行書いて i := 1 + i、c := c - 1
+(def fzn_inc Cm
+  (seq (assign 0 (ebin oadd (enum 1) (evar 0)))
+       (assign 1 (ebin osub (evar 1) (enum 1)))))
+(def fzn_loopcm Cm (while (evar 1) (seq fzn_line fzn_inc)))
+
+(def main Cm (seq (assign 0 (enum 1)) (seq (read 1) fzn_loopcm)))
+

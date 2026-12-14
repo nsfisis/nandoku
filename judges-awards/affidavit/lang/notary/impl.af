@@ -1,0 +1,117 @@
+; ============================================================================
+;  notary/impl.af ── Notary の実装: コンパイラと埋め込み(証明は proof.af)
+;
+;  spec.af(構文と意味)の後、RISC 機械を読み込んでから読み込まれる。
+;
+;    compiler      文ごとに可変長の RISC ブロックへ展開。式は一時レジスタ r1, r2, … で評価し、
+;                  変数はメモリに置く。ジャンプ先は番地表(2 パス)で RISC 番地へ変換する。
+;    embed         Minsky 機械 → Notary(カウンタ A, B を変数 0, 1 に置く)
+; ============================================================================
+
+; ============================================================================
+;  ③ コンパイラ
+;
+;  式 e を一時レジスタ k に計算するコード ecode e k(r0..r(k-1) は壊さない):
+;    enum n  → RSet k n
+;    evar v  → RSet k v ; RLd k k
+;    ebin    → ecode x k ++ ecode y (k+1) ++ (op k k (k+1))
+;  文のブロック(r0 = 番地、r1 = 値):
+;    sset v e  → ecode e 1 ++ RSet 0 v ; RSt 0 1
+;    sjz e l   → ecode e 1 ++ RJz 1 (addr l)
+;    sjmp l    → RJmp (addr l)
+;    sgetc v   → RIn 1 ; RSet 0 v ; RSt 0 1
+;    sputc e   → ecode e 1 ++ ROut 1
+;    shalt     → RHlt
+;  addr l = 文 0..l-1 のブロック長の和(範囲外の文は長さ 1 の RHlt とみなす)。
+; ============================================================================
+(def mkop (-> Op (-> Nat RI))
+  (lambda ((o Op) (k Nat))
+    (Op_rec (lambda (_ Op) RI) (RAdd k k (S k)) (RSub k k (S k)) (RMul k k (S k)) (RDiv k k (S k)) (RMod k k (S k)) o)))
+
+(def ecode (-> Ex (-> Nat RProg))
+  (lambda (e Ex)
+    (Ex_rec (lambda (_ Ex) (-> Nat RProg))
+      (lambda (n Nat) (lambda (k Nat) (rcons (RSet k n) rnil)))
+      (lambda (v Nat) (lambda (k Nat) (rcons (RSet k v) (rcons (RLd k k) rnil))))
+      (lambda ((o Op) (x Ex) (y Ex) (cx (-> Nat RProg)) (cy (-> Nat RProg)))
+        (lambda (k Nat) (rapp (cx k) (rapp (cy (S k)) (rcons (mkop o k) rnil)))))
+      (lambda ((x Ex) (cx (-> Nat RProg))) (lambda (k Nat) (rapp (cx k) (rcons (RLd k k) rnil))))
+      e)))
+
+(def elen (-> Ex Nat)
+  (lambda (e Ex)
+    (Ex_rec (lambda (_ Ex) Nat)
+      (lambda (n Nat) (S O))
+      (lambda (v Nat) (S (S O)))
+      (lambda ((o Op) (x Ex) (y Ex) (lx Nat) (ly Nat)) (S (plus ly lx)))
+      (lambda ((x Ex) (lx Nat)) (S lx))
+      e)))
+
+(def blen (-> St Nat)
+  (lambda (s St)
+    (St_rec (lambda (_ St) Nat)
+      (lambda ((v Nat) (e Ex)) (S (S (elen e))))
+      (lambda ((e Ex) (l Nat)) (S (elen e)))
+      (lambda (l Nat) (S O))
+      (lambda (v Nat) (S (S (S O))))
+      (lambda (e Ex) (S (elen e)))
+      (S O)
+      (lambda ((a Ex) (e Ex)) (S (plus (elen e) (elen a))))
+      s)))
+
+; 文 l の RISC 番地
+(def addr (-> Pg (-> Nat Nat))
+  (lambda ((p Pg) (l Nat))
+    (Nat_rec (lambda (_ Nat) Nat) O (lambda ((k Nat) (acc Nat)) (plus (blen (sfetch p k)) acc)) l)))
+
+(def bcode (-> Pg (-> St RProg))
+  (lambda ((P Pg) (s St))
+    (St_rec (lambda (_ St) RProg)
+      (lambda ((v Nat) (e Ex)) (rapp (ecode e (S O)) (rcons (RSet O v) (rcons (RSt O (S O)) rnil))))
+      (lambda ((e Ex) (l Nat)) (rapp (ecode e (S O)) (rcons (RJz (S O) (addr P l)) rnil)))
+      (lambda (l Nat) (rcons (RJmp (addr P l)) rnil))
+      (lambda (v Nat) (rcons (RIn (S O)) (rcons (RSet O v) (rcons (RSt O (S O)) rnil))))
+      (lambda (e Ex) (rapp (ecode e (S O)) (rcons (ROut (S O)) rnil)))
+      (rcons RHlt rnil)
+      (lambda ((a Ex) (e Ex)) (rapp (ecode a (S O)) (rapp (ecode e (S (S O))) (rcons (RSt (S O) (S (S O))) rnil))))
+      s)))
+
+; 全体 P の番地表を使って、文の列 q を順にブロックへ
+(def compAux (-> Pg (-> Pg RProg))
+  (lambda ((P Pg) (q Pg))
+    (Pg_rec (lambda (_ Pg) RProg) rnil (lambda ((s St) (r Pg) (ih RProg)) (rapp (bcode P s) ih)) q)))
+
+(def compiler (-> Pg RProg) (lambda (p Pg) (compAux p p)))
+
+; ============================================================================
+;  ⑧ 完全性: Minsky 機械を Notary へ翻訳し、観測(出力と停止)を再現する
+;
+;  カウンタ A = 変数 0、B = 変数 1(変数 2 は捨て場)。Minsky の命令 1 つ = Notary の文 2 つ。
+;    cinc r    → (sset r (1 + r)) (sset 2 0)
+;    cdec r l  → (sjz r (2l))     (sset r (r - 1))
+;    cout      → (sputc A)        (sset 2 0)
+;    chlt      → (shalt)          (shalt)
+; ============================================================================
+(def creg (-> Bool Nat) (lambda (r Bool) (Bool_rec (lambda (_ Bool) Nat) O (S O) r)))
+
+(def cfirst (-> CI St)
+  (lambda (c CI)
+    (CI_rec (lambda (_ CI) St)
+      (lambda (r Bool) (sset (creg r) (ebin oadd (enum (S O)) (evar (creg r)))))
+      (lambda ((r Bool) (l Nat)) (sjz (evar (creg r)) (times l (S (S O)))))
+      (sputc (evar O))
+      shalt
+      c)))
+(def csecond (-> CI St)
+  (lambda (c CI)
+    (CI_rec (lambda (_ CI) St)
+      (lambda (r Bool) (sset (S (S O)) (enum O)))
+      (lambda ((r Bool) (l Nat)) (sset (creg r) (ebin osub (evar (creg r)) (enum (S O)))))
+      (sset (S (S O)) (enum O))
+      shalt
+      c)))
+
+(def embed (-> CP Pg)
+  (lambda (p CP)
+    (CP_rec (lambda (_ CP) Pg) pnil (lambda ((c CI) (r CP) (ih Pg)) (pcons (cfirst c) (pcons (csecond c) ih))) p)))
+

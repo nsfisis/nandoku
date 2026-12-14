@@ -1,0 +1,20 @@
+; ============================================================================
+;  sum.task.af ── 課題: 入力のバイトの総和を 1 語で出力する
+;
+;    task inp o :=  inp が 0 を含まない  →  o = obs [総和 inp] true
+;
+;    affidavit task tasks/sum.task.af lang/notary tasks/sum.notary.af
+; ============================================================================
+
+(def nonzero (-> List Bool)
+  (lambda (l List)
+    (List_rec (lambda (_ List) Bool) true
+      (lambda ((x Nat) (r List) (ih Bool)) (and (Nat_rec (lambda (_ Nat) Bool) false (lambda ((k Nat) (_ Bool)) true) x) ih))
+      l)))
+
+(def total (-> List Nat)
+  (lambda (l List) (List_rec (lambda (_ List) Nat) O (lambda ((x Nat) (r List) (ih Nat)) (plus x ih)) l)))
+
+(def task (-> List (-> Obs Type0))
+  (lambda ((inp List) (o Obs))
+    (-> (Eq Bool (nonzero inp) true) (Eq Obs o (obs (cons (total inp) nil) true)))))

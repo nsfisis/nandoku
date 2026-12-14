@@ -1,0 +1,98 @@
+; ============================================================================
+;  notary/spec.af ── Notary の仕様: 構文と意味
+;
+;  このファイルは RISC 機械がまだ存在しない環境で読み込まれる(std.lang と prelude だけが見える)。
+;  だから意味(spec)は、機械やコンパイラを参照しようがない。言語とは、ここに書いたものである。
+;
+;  プログラムは文の列。文の番号(0 始まり)がジャンプ先になる。
+;
+;    (sset v e)    変数 v := e
+;    (sstore a e)  変数番号 a := e(配列)
+;    (sjz e l)     e = 0 なら文 l へ、そうでなければ次へ
+;    (sjmp l)      文 l へ
+;    (sgetc v)     変数 v := 入力の次のバイト(尽きていたら 0)
+;    (sputc e)     e をバイトとして出力
+;    (shalt)       停止(範囲外の文番号も停止)
+;
+;    式: (enum n) (evar v) (eload e) (ebin op e1 e2)、op は oadd osub(0 で止まる) omul odiv omod
+;        (0 で割ると商 0・剰余は被除数)
+; ============================================================================
+
+; ============================================================================
+;  ① 構文
+; ============================================================================
+(inductive Op 0 (oadd) (osub) (omul) (odiv) (omod))
+(inductive Ex 0 (enum (n Nat)) (evar (v Nat)) (ebin (o Op) (x Ex) (y Ex)) (eload (x Ex)))
+(inductive St 0
+  (sset (v Nat) (e Ex))
+  (sjz (e Ex) (l Nat))
+  (sjmp (l Nat))
+  (sgetc (v Nat))
+  (sputc (e Ex))
+  (shalt)
+  (sstore (a Ex) (e Ex)))
+(inductive Pg 0 (pnil) (pcons (s St) (rest Pg)))
+
+; ============================================================================
+;  ② 意味(spec)。std.lang の道具だけで書く。
+; ============================================================================
+(def opf (-> Op (-> Nat (-> Nat Nat)))
+  (lambda ((o Op) (x Nat) (y Nat))
+    (Op_rec (lambda (_ Op) Nat) (plus x y) (monus x y) (times x y) (div x y) (mod x y) o)))
+
+(def eval (-> Ex (-> (-> Nat Nat) Nat))
+  (lambda ((e Ex) (V (-> Nat Nat)))
+    (Ex_rec (lambda (_ Ex) Nat)
+      (lambda (n Nat) n)
+      (lambda (v Nat) (get V v))
+      (lambda ((o Op) (x Ex) (y Ex) (ix Nat) (iy Nat)) (opf o ix iy))
+      (lambda ((x Ex) (ix Nat)) (get V ix))
+      e)))
+
+; 文番号 pc の文(範囲外は shalt)
+(def sfetch (-> Pg (-> Nat St))
+  (lambda (p Pg)
+    (Pg_rec (lambda (_ Pg) (-> Nat St))
+      (lambda (pc Nat) shalt)
+      (lambda ((s St) (r Pg) (ih (-> Nat St)))
+        (lambda (pc Nat) (Nat_rec (lambda (_ Nat) St) s (lambda ((k Nat) (_ St)) (ih k)) pc)))
+      p)))
+
+; 状態: 変数・文番号・入力・出力(新しい順)・停止
+(inductive SS 0 (ss (vars (-> Nat Nat)) (pc Nat) (inp List) (out List) (h Bool)))
+
+; 文 s を 1 つ実行
+(def sexec1 (-> (-> Nat Nat) (-> Nat (-> List (-> List (-> St SS)))))
+  (lambda ((V (-> Nat Nat)) (pc Nat) (inp List) (out List) (s St))
+    (St_rec (lambda (_ St) SS)
+      (lambda ((v Nat) (e Ex)) (ss (upd V v (eval e V)) (S pc) inp out false))
+      (lambda ((e Ex) (l Nat)) (ss V (Bool_rec (lambda (_ Bool) Nat) l (S pc) (eqb (eval e V) O)) inp out false))
+      (lambda (l Nat) (ss V l inp out false))
+      (lambda (v Nat) (ss (upd V v (head inp)) (S pc) (rtl inp) out false))
+      (lambda (e Ex) (ss V (S pc) inp (cons (eval e V) out) false))
+      (ss V pc inp out true)
+      (lambda ((a Ex) (e Ex)) (ss (upd V (eval a V) (eval e V)) (S pc) inp out false))
+      s)))
+
+(def nstep (-> Pg (-> SS SS))
+  (lambda ((p Pg) (x SS))
+    (SS_rec (lambda (_ SS) SS)
+      (lambda ((V (-> Nat Nat)) (pc Nat) (inp List) (out List) (h Bool))
+        (Bool_rec (lambda (_ Bool) SS) (ss V pc inp out true) (sexec1 V pc inp out (sfetch p pc)) h))
+      x)))
+
+(def nrun (-> Nat (-> Pg (-> SS SS)))
+  (lambda (n Nat)
+    (Nat_rec (lambda (_ Nat) (-> Pg (-> SS SS)))
+      (lambda ((p Pg) (x SS)) x)
+      (lambda ((k Nat) (ih (-> Pg (-> SS SS)))) (lambda ((p Pg) (x SS)) (ih p (nstep p x))))
+      n)))
+
+(def sinit (-> List SS) (lambda (inp List) (ss (lambda (_ Nat) O) O inp nil false)))
+(def sobs (-> SS Obs)
+  (lambda (x SS) (SS_rec (lambda (_ SS) Obs)
+    (lambda ((V (-> Nat Nat)) (pc Nat) (inp List) (out List) (h Bool)) (obs out h)) x)))
+
+(def spec (-> Nat (-> Pg (-> List Obs)))
+  (lambda ((n Nat) (p Pg) (inp List)) (sobs (nrun n p (sinit inp)))))
+

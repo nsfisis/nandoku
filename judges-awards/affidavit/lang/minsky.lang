@@ -1,0 +1,83 @@
+; ============================================================================
+;  minsky.lang ── 完全性(TC)の基準モデルと正準命題 Complete
+;
+;  2 カウンタ Minsky 機械に「A を出力する」命令を足したもの。全カウンタ 0 から走らせ、
+;  出力列と停止で振る舞いを観測する。2 カウンタ機械は任意の計算を模倣できる(Minsky 1967)ので、
+;  あらゆる Minsky プログラムの観測を、自言語の意味(spec)の上で再現できれば TC。
+; ============================================================================
+
+(inductive CI 0
+  (cinc (r Bool))            ; counter[r]++ ; pc++      (true = A, false = B)
+  (cdec (r Bool) (l Nat))    ; counter[r] = 0 なら pc := l、そうでなければ counter[r]-- ; pc++
+  (cout)                     ; A を出力 ; pc++
+  (chlt))                    ; 停止
+(inductive CP 0 (cpnil) (cpcons (i CI) (rest CP)))
+(inductive CS 0 (cmk (a Nat) (b Nat) (cp Nat) (co List) (ch Bool)))
+
+(def cA  (-> CS Nat)  (lambda (s CS) (CS_rec (lambda (_ CS) Nat)  (lambda ((a Nat) (b Nat) (cp Nat) (co List) (h Bool)) a) s)))
+(def cB  (-> CS Nat)  (lambda (s CS) (CS_rec (lambda (_ CS) Nat)  (lambda ((a Nat) (b Nat) (cp Nat) (co List) (h Bool)) b) s)))
+(def cPC (-> CS Nat)  (lambda (s CS) (CS_rec (lambda (_ CS) Nat)  (lambda ((a Nat) (b Nat) (cp Nat) (co List) (h Bool)) cp) s)))
+(def cOut (-> CS List) (lambda (s CS) (CS_rec (lambda (_ CS) List) (lambda ((a Nat) (b Nat) (cp Nat) (co List) (h Bool)) co) s)))
+(def cH  (-> CS Bool) (lambda (s CS) (CS_rec (lambda (_ CS) Bool) (lambda ((a Nat) (b Nat) (cp Nat) (co List) (h Bool)) h) s)))
+
+; 命令取得(範囲外は chlt)
+(def cfetch (-> CP (-> Nat CI))
+  (lambda (p CP)
+    (CP_rec (lambda (_ CP) (-> Nat CI))
+      (lambda (pc Nat) chlt)
+      (lambda ((i CI) (r CP) (ih (-> Nat CI)))
+        (lambda (pc Nat) (Nat_rec (lambda (_ Nat) CI) i (lambda ((k Nat) (_ CI)) (ih k)) pc)))
+      p)))
+
+; フェッチ済み命令 i の 1 歩
+(def cexec (-> Nat (-> Nat (-> Nat (-> List (-> CI CS)))))
+  (lambda ((a Nat) (b Nat) (cp Nat) (co List) (i CI))
+    (CI_rec (lambda (_ CI) CS)
+      (lambda (r Bool)
+        (Bool_rec (lambda (_ Bool) CS) (cmk (S a) b (S cp) co false) (cmk a (S b) (S cp) co false) r))
+      (lambda ((r Bool) (l Nat))
+        (Bool_rec (lambda (_ Bool) CS)
+          (Nat_rec (lambda (_ Nat) CS) (cmk a b l co false) (lambda ((k Nat) (_ CS)) (cmk k b (S cp) co false)) a)
+          (Nat_rec (lambda (_ Nat) CS) (cmk a b l co false) (lambda ((k Nat) (_ CS)) (cmk a k (S cp) co false)) b)
+          r))
+      (cmk a b (S cp) (cons a co) false)
+      (cmk a b cp co true)
+      i)))
+
+; 1 歩(停止後は不動)
+(def cstep (-> CP (-> CS CS))
+  (lambda ((p CP) (s CS))
+    (CS_rec (lambda (_ CS) CS)
+      (lambda ((a Nat) (b Nat) (cp Nat) (co List) (h Bool))
+        (Bool_rec (lambda (_ Bool) CS)
+          (cmk a b cp co true)
+          (cexec a b cp co (cfetch p cp))
+          h))
+      s)))
+
+(def crun (-> Nat (-> CP (-> CS CS)))
+  (lambda (n Nat)
+    (Nat_rec (lambda (_ Nat) (-> CP (-> CS CS)))
+      (lambda ((p CP) (s CS)) s)
+      (lambda ((k Nat) (ih (-> CP (-> CS CS)))) (lambda ((p CP) (s CS)) (ih p (cstep p s))))
+      n)))
+
+(def cinit CS (cmk O O O nil false))
+(def cobs (-> CS Obs) (lambda (s CS) (obs (cOut s) (cH s))))
+
+; ============================================================================
+;  正準命題 Complete(予約語 complete の型)
+;
+;  emb    : CP → Prg                  (Minsky プログラムを自言語へ翻訳する。予約語 embed)
+;  spec   : Nat → Prg → List → Obs     (自言語の意味。予約語 spec)
+;  cfuel  : CP → Nat → Nat             (Minsky n 歩に対応する自言語の fuel。作者が選ぶ)
+;
+;  ∀ Minsky プログラム p, ∀ n. 翻訳 emb p を空入力で cfuel p n 歩走らせた観測
+;  = Minsky 機械を全 0 から n 歩走らせた観測(出力列と停止)。
+; ============================================================================
+(def Complete
+  (forall (Prg Type0)
+    (-> (-> CP Prg) (-> (-> Nat (-> Prg (-> List Obs))) (-> (-> CP (-> Nat Nat)) Type0))))
+  (lambda ((Prg Type0) (emb (-> CP Prg)) (sp (-> Nat (-> Prg (-> List Obs)))) (cfuel (-> CP (-> Nat Nat))))
+    (forall (p CP) (forall (n Nat)
+      (Eq Obs (sp (cfuel p n) (emb p) nil) (cobs (crun n p cinit)))))))

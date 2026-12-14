@@ -1,0 +1,83 @@
+; ============================================================================
+;  bf.prog.af ── Notary で書いた Brainfuck インタプリタ
+;
+;  入力 = Brainfuck のプログラム、'!'、プログラムへの入力。
+;    printf '++++++++[>++++[>++>+++>+++>+<<<<-]>+>+>->>+[<]<-]>>.>---.+++++++..+++.>>.<-.<.+++.------.--------.>>+.>++.!' \
+;      | affidavit lang/notary examples/bf.prog.af                # Hello World!
+;
+;  変数: 0 = コード長 n、1 = ip、2 = ptr、3 = 今の命令 c、4 = 括弧の深さ、5 = 作業用
+;  配列: コード V[10..]、テープ V[600..](セルは 0..255 で折り返す)
+; ============================================================================
+
+; 変数 v が k に等しいとき 0 になる式(|v - k|)
+(def neq (-> Nat (-> Nat Ex))
+  (lambda ((v Nat) (k Nat)) (ebin oadd (ebin osub (evar v) (enum k)) (ebin osub (enum k) (evar v)))))
+; コード V[10 + ip] と、今のセル V[600 + ptr]
+(def code Ex (eload (ebin oadd (enum 10) (evar 1))))
+(def cellp Ex (ebin oadd (enum 600) (evar 2)))
+(def cell Ex (eload cellp))
+
+(def main Pg
+  ; --- 読み込み: '!' か入力の終わりまでをコードとして V[10..] へ ---
+  (pcons (sset 0 (enum 0))                                                  ;  0: n := 0
+  (pcons (sgetc 3)                                                          ;  1: c := 次のバイト
+  (pcons (sjz (evar 3) 7)                                                   ;  2: 尽きたら実行へ
+  (pcons (sjz (neq 3 33) 7)                                                 ;  3: '!' なら実行へ
+  (pcons (sstore (ebin oadd (enum 10) (evar 0)) (evar 3))                   ;  4: V[10+n] := c
+  (pcons (sset 0 (ebin oadd (evar 0) (enum 1)))                             ;  5: n := n + 1
+  (pcons (sjmp 1)                                                           ;  6
+  ; --- 実行 ---
+  (pcons (sset 1 (enum 0))                                                  ;  7: ip := 0
+  (pcons (sset 2 (enum 0))                                                  ;  8: ptr := 0
+  (pcons (sjz (ebin osub (evar 0) (evar 1)) 59)                             ;  9: ip ≥ n なら終わり
+  (pcons (sset 3 code)                                                      ; 10: c := code[ip]
+  (pcons (sjz (neq 3 43) 21)                                                ; 11: +
+  (pcons (sjz (neq 3 45) 23)                                                ; 12: -
+  (pcons (sjz (neq 3 62) 25)                                                ; 13: >
+  (pcons (sjz (neq 3 60) 27)                                                ; 14: <
+  (pcons (sjz (neq 3 46) 29)                                                ; 15: .
+  (pcons (sjz (neq 3 44) 31)                                                ; 16: ,
+  (pcons (sjz (neq 3 91) 34)                                                ; 17: [
+  (pcons (sjz (neq 3 93) 47)                                                ; 18: ]
+  (pcons (sset 1 (ebin oadd (evar 1) (enum 1)))                             ; 19: 次へ: ip := ip + 1
+  (pcons (sjmp 9)                                                           ; 20
+  (pcons (sstore cellp (ebin omod (ebin oadd cell (enum 1)) (enum 256)))    ; 21: +
+  (pcons (sjmp 19)                                                          ; 22
+  (pcons (sstore cellp (ebin omod (ebin oadd cell (enum 255)) (enum 256)))  ; 23: -
+  (pcons (sjmp 19)                                                          ; 24
+  (pcons (sset 2 (ebin oadd (evar 2) (enum 1)))                             ; 25: >
+  (pcons (sjmp 19)                                                          ; 26
+  (pcons (sset 2 (ebin osub (evar 2) (enum 1)))                             ; 27: <
+  (pcons (sjmp 19)                                                          ; 28
+  (pcons (sputc cell)                                                       ; 29: .
+  (pcons (sjmp 19)                                                          ; 30
+  (pcons (sgetc 5)                                                          ; 31: ,
+  (pcons (sstore cellp (evar 5))                                            ; 32
+  (pcons (sjmp 19)                                                          ; 33
+  (pcons (sjz cell 36)                                                      ; 34: [ セルが 0 なら対応する ] へ
+  (pcons (sjmp 19)                                                          ; 35
+  (pcons (sset 4 (enum 1))                                                  ; 36: 深さ := 1
+  (pcons (sset 1 (ebin oadd (evar 1) (enum 1)))                             ; 37: ip := ip + 1
+  (pcons (sset 3 code)                                                      ; 38
+  (pcons (sjz (neq 3 91) 42)                                                ; 39: [ なら深く
+  (pcons (sjz (neq 3 93) 44)                                                ; 40: ] なら浅く
+  (pcons (sjmp 37)                                                          ; 41
+  (pcons (sset 4 (ebin oadd (evar 4) (enum 1)))                             ; 42
+  (pcons (sjmp 37)                                                          ; 43
+  (pcons (sset 4 (ebin osub (evar 4) (enum 1)))                             ; 44
+  (pcons (sjz (evar 4) 19)                                                  ; 45: 対応が取れたら次へ
+  (pcons (sjmp 37)                                                          ; 46
+  (pcons (sjz cell 19)                                                      ; 47: ] セルが 0 なら次へ
+  (pcons (sset 4 (enum 1))                                                  ; 48: 深さ := 1
+  (pcons (sset 1 (ebin osub (evar 1) (enum 1)))                             ; 49: ip := ip - 1
+  (pcons (sset 3 code)                                                      ; 50
+  (pcons (sjz (neq 3 93) 54)                                                ; 51: ] なら深く
+  (pcons (sjz (neq 3 91) 56)                                                ; 52: [ なら浅く
+  (pcons (sjmp 49)                                                          ; 53
+  (pcons (sset 4 (ebin oadd (evar 4) (enum 1)))                             ; 54
+  (pcons (sjmp 49)                                                          ; 55
+  (pcons (sset 4 (ebin osub (evar 4) (enum 1)))                             ; 56
+  (pcons (sjz (evar 4) 19)                                                  ; 57: 対応が取れたら次へ
+  (pcons (sjmp 49)                                                          ; 58
+  (pcons shalt                                                              ; 59
+  pnil)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))

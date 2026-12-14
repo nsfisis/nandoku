@@ -1,0 +1,54 @@
+; ============================================================================
+;  fizzbuzz.task.af ── 課題: FizzBuzz(1 から 100 まで)
+;
+;  入力はない。問題は「この文字列を書いて止まること」で、その文字列を定義どおりに書く:
+;  i = 1..100 の各行は、15 の倍数なら FizzBuzz、3 の倍数なら Fizz、5 の倍数なら Buzz、
+;  それ以外は i の 10 進表記。行末は改行。
+;
+;    task inp o :=  o = obs (rev fizzbuzz) true
+;
+;    affidavit task tasks/fizzbuzz.task.af lang/notary tasks/fizzbuzz.notary.af
+; ============================================================================
+
+(def lapp (-> List (-> List List))
+  (lambda ((x List) (y List))
+    (List_rec (lambda (_ List) List) y (lambda ((a Nat) (r List) (ih List)) (cons a ih)) x)))
+
+; n の 10 進表記(k 桁まで)
+(def decimal (-> Nat (-> Nat List))
+  (lambda (k Nat)
+    (Nat_rec (lambda (_ Nat) (-> Nat List))
+      (lambda (n Nat) nil)
+      (lambda ((j Nat) (ih (-> Nat List)))
+        (lambda (n Nat)
+          (Bool_rec (lambda (_ Bool) List)
+            (cons (plus 48 n) nil)
+            (lapp (ih (div n 10)) (cons (plus 48 (mod n 10)) nil))
+            (eqb (div n 10) O))))
+      k)))
+
+(def Fizz List (cons 70 (cons 105 (cons 122 (cons 122 nil)))))
+(def Buzz List (cons 66 (cons 117 (cons 122 (cons 122 nil)))))
+
+; i 行目
+(def line (-> Nat List)
+  (lambda (i Nat)
+    (lapp
+      (Bool_rec (lambda (_ Bool) List)
+        (lapp Fizz Buzz)
+        (Bool_rec (lambda (_ Bool) List)
+          Fizz
+          (Bool_rec (lambda (_ Bool) List) Buzz (decimal 3 i) (eqb (mod i 5) O))
+          (eqb (mod i 3) O))
+        (eqb (mod i 15) O))
+      (cons 10 nil))))
+
+; 1..n 行目を順に
+(def lines (-> Nat List)
+  (lambda (n Nat)
+    (Nat_rec (lambda (_ Nat) List) nil (lambda ((k Nat) (ih List)) (lapp ih (line (S k)))) n)))
+
+(def fizzbuzz List (lines 100))
+
+(def task (-> List (-> Obs Type0))
+  (lambda ((inp List) (o Obs)) (Eq Obs o (obs (rev fizzbuzz) true))))

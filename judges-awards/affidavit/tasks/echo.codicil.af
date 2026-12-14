@@ -1,0 +1,76 @@
+; ============================================================================
+;  echo.codicil.af ── echo 課題の Codicil による解答: プログラムと、その証明
+;
+;  同じ課題ファイル tasks/echo.task.af を、Notary(tasks/echo.notary.af)とは別の言語で解く。
+;  課題は言語より前に読み込まれるので、課題側は何も変えずに言語だけを差し替えられる。
+;
+;  プログラム: c を読み、c ≠ 0 のあいだ「c を書いて次を読む」を繰り返す。
+;  fuel は while の周回数: 1 バイトにつき 1 周、最後の 0 を見て抜ける判定に 1 周分。
+;
+;  不変条件(cdc_echo_loop): read の直後の状態(変数 0 = 残り r の先頭、入力 = r の残り)から、
+;    r が 0 を含まないなら、while を S (長さ r) で実行すると終わっており、
+;    出力(新しい順)は rev_app r out。r についての帰納法で、変数 V と出力 out は一般化しておく。
+;
+;    affidavit task tasks/echo.task.af lang/codicil tasks/echo.codicil.af
+; ============================================================================
+
+; 繰り返し本体
+(def cdc_echo_loopcm Cm (while (evar 0) (seq (write (evar 0)) (read 0))))
+
+(def main Cm (seq (read 0) cdc_echo_loopcm))
+
+; リストの長さ
+(def cdc_echo_len (-> List Nat)
+  (lambda (l List)
+    (List_rec (lambda (_ List) Nat) O (lambda ((x Nat) (r List) (ih Nat)) (S ih)) l)))
+
+(def fuel (-> List Nat) (lambda (l List) (S (cdc_echo_len l))))
+
+; ループの不変条件
+(def cdc_echo_loop
+  (forall (r List)
+    (-> (Eq Bool (nonzero r) true)
+      (forall (V (-> Nat Nat)) (forall (out List)
+        (Eq Obs (wobs (exec cdc_echo_loopcm (S (cdc_echo_len r)) (ws (upd V 0 (head r)) (rtl r) out going)))
+                (obs (rev_app r out) true))))))
+  (lambda (r List)
+    (List_rec
+      (lambda (r List)
+        (-> (Eq Bool (nonzero r) true)
+          (forall (V (-> Nat Nat)) (forall (out List)
+            (Eq Obs (wobs (exec cdc_echo_loopcm (S (cdc_echo_len r)) (ws (upd V 0 (head r)) (rtl r) out going)))
+                    (obs (rev_app r out) true))))))
+      ; 入力が尽きた: 変数 0 は 0 なので繰り返しを抜ける。出力はそのまま
+      (lambda ((h (Eq Bool (nonzero nil) true)) (V (-> Nat Nat)) (out List))
+        (refl Obs (obs out true)))
+      (lambda ((x Nat) (r List)
+               (ih (-> (Eq Bool (nonzero r) true)
+                     (forall (V (-> Nat Nat)) (forall (out List)
+                       (Eq Obs (wobs (exec cdc_echo_loopcm (S (cdc_echo_len r)) (ws (upd V 0 (head r)) (rtl r) out going)))
+                               (obs (rev_app r out) true)))))))
+        ; x で場合分け: x = 0 は前提に反する、x = S k なら 1 周
+        (Nat_rec
+          (lambda (x Nat)
+            (-> (Eq Bool (and (Nat_rec (lambda (_ Nat) Bool) false (lambda ((k Nat) (_ Bool)) true) x) (nonzero r)) true)
+              (forall (V (-> Nat Nat)) (forall (out List)
+                (Eq Obs (wobs (exec cdc_echo_loopcm (S (cdc_echo_len (cons x r))) (ws (upd V 0 x) r out going)))
+                        (obs (rev_app (cons x r) out) true))))))
+          (lambda ((h (Eq Bool false true)) (V (-> Nat Nat)) (out List))
+            (absurdB (Eq Obs (wobs (exec cdc_echo_loopcm (S (cdc_echo_len (cons O r))) (ws (upd V 0 O) r out going)))
+                             (obs (rev_app (cons O r) out) true))
+                     (eq_sym Bool false true h)))
+          (lambda ((k Nat) (_ (-> (Eq Bool (and (Nat_rec (lambda (_ Nat) Bool) false (lambda ((k Nat) (_ Bool)) true) k) (nonzero r)) true)
+                                (forall (V (-> Nat Nat)) (forall (out List)
+                                  (Eq Obs (wobs (exec cdc_echo_loopcm (S (cdc_echo_len (cons k r))) (ws (upd V 0 k) r out going)))
+                                          (obs (rev_app (cons k r) out) true)))))))
+            ; write・read の 1 周後は ws (V[0:=S k][0:=head r]) (rtl r) (S k :: out)
+            (lambda ((h (Eq Bool (nonzero r) true)) (V (-> Nat Nat)) (out List))
+              (ih h (upd V 0 (S k)) (cons (S k) out))))
+          x))
+      r)))
+
+; rev (rev_app l a) は a を戻して l を続けたもの。a = nil で rev (rev l) = l
+; 課題の命題: nonzero inp = true → 観測 = obs (rev inp) true。ループの補題そのもの
+(def solution (Solves Cm spec main task fuel)
+  (lambda ((inp List) (hp (Eq Bool (nonzero inp) true)))
+    (cdc_echo_loop inp hp (lambda (_ Nat) O) nil)))

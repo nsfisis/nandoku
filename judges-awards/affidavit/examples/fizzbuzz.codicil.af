@@ -1,0 +1,33 @@
+; ============================================================================
+;  fizzbuzz.codicil.af ── FizzBuzz(1 から 100 まで)を Codicil で
+;
+;    affidavit lang/codicil examples/fizzbuzz.codicil.af
+;
+;  examples/fizzbuzz.prog.af(Notary)と同じ出力。goto の番号合わせは要らない。
+;  文字列の出力は、カーネルの関数 text で文の並びを組み立てる(マクロはただの関数)。
+;  変数 0 = i。
+; ============================================================================
+
+; 文字の並び → write の並び
+(def text (-> List Cm)
+  (lambda (l List)
+    (List_rec (lambda (_ List) Cm) skip (lambda ((x Nat) (r List) (ih Cm)) (seq (write (enum x)) ih)) l)))
+
+(def Fizz List (cons 70 (cons 105 (cons 122 (cons 122 nil)))))
+(def Buzz List (cons 66 (cons 117 (cons 122 (cons 122 nil)))))
+
+; i を 10 進で(2 桁まで。100 は Buzz なので数としては出ない)
+(def number Cm
+  (seq (when (ebin odiv (evar 0) (enum 10)) (write (ebin oadd (ebin odiv (evar 0) (enum 10)) (enum 48))) skip)
+       (write (ebin oadd (ebin omod (evar 0) (enum 10)) (enum 48)))))
+
+(def main Cm
+  (seq (assign 0 (enum 1))
+       (while (ebin osub (enum 101) (evar 0))                    ; i ≤ 100 のあいだ
+         (seq (when (ebin omod (evar 0) (enum 15))
+                (when (ebin omod (evar 0) (enum 3))
+                  (when (ebin omod (evar 0) (enum 5)) number (text Buzz))
+                  (text Fizz))
+                (seq (text Fizz) (text Buzz)))
+         (seq (write (enum 10))
+              (assign 0 (ebin oadd (evar 0) (enum 1))))))))

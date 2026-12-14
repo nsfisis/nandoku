@@ -1,0 +1,23 @@
+; ============================================================================
+;  primes.codicil.af ── エラトステネスの篩で 100 以下の素数を出す(Codicil)
+;
+;    affidavit lang/codicil examples/primes.codicil.af
+;
+;  examples/primes.prog.af(Notary)と同じ出力。二重の while がそのまま書ける。
+;  変数 0 = i、変数 1 = j、合成数の印は V[200 + n]。
+; ============================================================================
+
+(def main Cm
+  (seq (assign 0 (enum 2))
+       (while (ebin osub (enum 101) (evar 0))                        ; i ≤ 100 のあいだ
+         (seq (when (eload (ebin oadd (enum 200) (evar 0)))
+                skip                                                   ; 印あり: 合成数
+                (seq (when (ebin odiv (evar 0) (enum 10))
+                       (write (ebin oadd (ebin odiv (evar 0) (enum 10)) (enum 48))) skip)
+                (seq (write (ebin oadd (ebin omod (evar 0) (enum 10)) (enum 48)))
+                (seq (write (enum 10))
+                (seq (assign 1 (ebin omul (evar 0) (evar 0)))          ; j := i * i
+                     (while (ebin osub (enum 101) (evar 1))            ; j ≤ 100 のあいだ
+                       (seq (store (ebin oadd (enum 200) (evar 1)) (enum 1))
+                            (assign 1 (ebin oadd (evar 1) (evar 0))))))))))
+              (assign 0 (ebin oadd (evar 0) (enum 1)))))))

@@ -1,0 +1,13 @@
+; ============================================================================
+;  cat.prog.af ── 入力をそのまま出す(NUL か入力の終わりで止まる)
+;
+;    printf 'notarized\n' | affidavit lang/notary examples/cat.prog.af
+; ============================================================================
+
+(def main Pg
+  (pcons (sgetc 0)                ; 0: c := 次のバイト
+  (pcons (sjz (evar 0) 4)         ; 1: 尽きたら(0)終わり
+  (pcons (sputc (evar 0))         ; 2: c を出力
+  (pcons (sjmp 0)                 ; 3
+  (pcons shalt                    ; 4
+  pnil))))))

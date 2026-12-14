@@ -1,0 +1,96 @@
+; ============================================================================
+;  echo_hack.notary.af ── テストケースのハック。echo.notary.af とプログラムだけが違う。
+;
+;  プログラムはループを持たない一直線のコードで、先頭 8 バイトまでしか写さない。
+;  「hello」「abc」「空入力」のような短いテストケースなら、echo と区別がつかず全部通る。
+;  証明(echo_cost・echo_loop・solution)は echo.notary.af から一字一句そのまま写した。
+;  けれども証明はすべての入力についての命題なので、カーネルは不変条件 echo_loop を検査して
+;  「4 歩で文 0 に戻る」ことが成り立たないのを見抜き、この解答を受け付けない。
+;
+;  (main だけを切り出して走らせると 'hello' → hello、'hello world!' → hello wo。)
+;
+;    affidavit task tasks/echo.task.af lang/notary tasks/echo_hack.notary.af   ; → REJECTED
+; ============================================================================
+
+(def main Pg
+  (pcons (sgetc 0)                ;  0: 1 バイト目
+  (pcons (sjz (evar 0) 24)        ;  1: 尽きたら(0)終わり
+  (pcons (sputc (evar 0))         ;  2
+  (pcons (sgetc 0)                ;  3: 2 バイト目
+  (pcons (sjz (evar 0) 24)        ;  4
+  (pcons (sputc (evar 0))         ;  5
+  (pcons (sgetc 0)                ;  6: 3 バイト目
+  (pcons (sjz (evar 0) 24)        ;  7
+  (pcons (sputc (evar 0))         ;  8
+  (pcons (sgetc 0)                ;  9: 4 バイト目
+  (pcons (sjz (evar 0) 24)        ; 10
+  (pcons (sputc (evar 0))         ; 11
+  (pcons (sgetc 0)                ; 12: 5 バイト目
+  (pcons (sjz (evar 0) 24)        ; 13
+  (pcons (sputc (evar 0))         ; 14
+  (pcons (sgetc 0)                ; 15: 6 バイト目
+  (pcons (sjz (evar 0) 24)        ; 16
+  (pcons (sputc (evar 0))         ; 17
+  (pcons (sgetc 0)                ; 18: 7 バイト目
+  (pcons (sjz (evar 0) 24)        ; 19
+  (pcons (sputc (evar 0))         ; 20
+  (pcons (sgetc 0)                ; 21: 8 バイト目
+  (pcons (sjz (evar 0) 24)        ; 22
+  (pcons (sputc (evar 0))         ; 23
+  (pcons shalt                    ; 24: 9 バイト目以降は捨てて停止
+  pnil))))))))))))))))))))))))))
+
+; ---- 以下は echo.notary.af の証明をそのまま写したもの ----
+
+; 歩数: nil → 3(getc・jz・halt)、cons → 4 + 残り
+(def echo_cost (-> List Nat)
+  (lambda (l List)
+    (List_rec (lambda (_ List) Nat) 3
+      (lambda ((x Nat) (r List) (ih Nat)) (S (S (S (S ih)))))
+      l)))
+
+(def fuel (-> List Nat) echo_cost)
+
+; ループの不変条件
+(def echo_loop
+  (forall (r List)
+    (-> (Eq Bool (nonzero r) true)
+      (forall (V (-> Nat Nat)) (forall (out List)
+        (Eq Obs (sobs (nrun (echo_cost r) main (ss V 0 r out false))) (obs (rev_app r out) true))))))
+  (lambda (r List)
+    (List_rec
+      (lambda (r List)
+        (-> (Eq Bool (nonzero r) true)
+          (forall (V (-> Nat Nat)) (forall (out List)
+            (Eq Obs (sobs (nrun (echo_cost r) main (ss V 0 r out false))) (obs (rev_app r out) true))))))
+      ; 入力が尽きた: getc は 0 を読み、jz で停止位置へ、halt。出力はそのまま
+      (lambda ((h (Eq Bool (nonzero nil) true)) (V (-> Nat Nat)) (out List))
+        (refl Obs (obs out true)))
+      (lambda ((x Nat) (r List)
+               (ih (-> (Eq Bool (nonzero r) true)
+                     (forall (V (-> Nat Nat)) (forall (out List)
+                       (Eq Obs (sobs (nrun (echo_cost r) main (ss V 0 r out false))) (obs (rev_app r out) true)))))))
+        ; x で場合分け: x = 0 は前提に反する、x = S k なら 4 歩で 1 周 ── のはずが、文 0 には戻らない
+        (Nat_rec
+          (lambda (x Nat)
+            (-> (Eq Bool (and (Nat_rec (lambda (_ Nat) Bool) false (lambda ((k Nat) (_ Bool)) true) x) (nonzero r)) true)
+              (forall (V (-> Nat Nat)) (forall (out List)
+                (Eq Obs (sobs (nrun (echo_cost (cons x r)) main (ss V 0 (cons x r) out false)))
+                        (obs (rev_app (cons x r) out) true))))))
+          (lambda ((h (Eq Bool false true)) (V (-> Nat Nat)) (out List))
+            (absurdB (Eq Obs (sobs (nrun (echo_cost (cons O r)) main (ss V 0 (cons O r) out false)))
+                             (obs (rev_app (cons O r) out) true))
+                     (eq_sym Bool false true h)))
+          (lambda ((k Nat) (_ (-> (Eq Bool (and (Nat_rec (lambda (_ Nat) Bool) false (lambda ((k Nat) (_ Bool)) true) k) (nonzero r)) true)
+                                (forall (V (-> Nat Nat)) (forall (out List)
+                                  (Eq Obs (sobs (nrun (echo_cost (cons k r)) main (ss V 0 (cons k r) out false)))
+                                          (obs (rev_app (cons k r) out) true)))))))
+            (lambda ((h (Eq Bool (nonzero r) true)) (V (-> Nat Nat)) (out List))
+              (ih h (upd V 0 (S k)) (cons (S k) out))))
+          x))
+      r)))
+
+; 課題の命題: nonzero inp = true → 観測 = obs (rev inp) true。ループの補題そのもの
+(def solution (Solves Pg spec main task fuel)
+  (lambda ((inp List) (hp (Eq Bool (nonzero inp) true)))
+    (echo_loop inp hp (lambda (_ Nat) O) nil)))

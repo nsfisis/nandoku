@@ -1,0 +1,1459 @@
+; ============================================================================
+;  codicil/proof.af ── Codicil の証明
+;
+;    satisfaction  Codicil → Notary の翻訳が意味を保つこと(SIM)と、Notary の証明
+;                  notary.satisfaction をつないで、Codicil → RISC の正しさの証明にする
+;    complete      Minsky 機械の埋め込み(while 1 周 = Minsky 1 歩)
+; ============================================================================
+
+; ============================================================================
+;  ④ 道具: Notary の状態の成分、コスト、配置
+; ============================================================================
+(def nV (-> notary.SS (-> Nat Nat))
+  (lambda (x notary.SS) (notary.SS_rec (lambda (_ notary.SS) (-> Nat Nat))
+    (lambda ((V (-> Nat Nat)) (pc Nat) (i List) (o List) (h Bool)) V) x)))
+(def npc (-> notary.SS Nat)
+  (lambda (x notary.SS) (notary.SS_rec (lambda (_ notary.SS) Nat)
+    (lambda ((V (-> Nat Nat)) (pc Nat) (i List) (o List) (h Bool)) pc) x)))
+(def nI (-> notary.SS List)
+  (lambda (x notary.SS) (notary.SS_rec (lambda (_ notary.SS) List)
+    (lambda ((V (-> Nat Nat)) (pc Nat) (i List) (o List) (h Bool)) i) x)))
+
+; Notary の文の列の長さ
+(def plen (-> notary.Pg Nat)
+  (lambda (x notary.Pg)
+    (notary.Pg_rec (lambda (_ notary.Pg) Nat) O (lambda ((s notary.St) (r notary.Pg) (ih Nat)) (S ih)) x)))
+
+; 翻訳先の Notary が、Codicil の文 c を fuel f・状態 x で実行するのにかかる歩数
+(def cst (-> Cm (-> Nat (-> WS Nat)))
+  (lambda (c Cm)
+    (Cm_rec (lambda (_ Cm) (-> Nat (-> WS Nat)))
+      (lambda ((v Nat) (e Ex)) (lambda ((f Nat) (x WS)) (S O)))
+      (lambda ((a Ex) (e Ex)) (lambda ((f Nat) (x WS)) (S O)))
+      (lambda (v Nat) (lambda ((f Nat) (x WS)) (S O)))
+      (lambda (e Ex) (lambda ((f Nat) (x WS)) (S O)))
+      (lambda ((f Nat) (x WS)) (S O))
+      (lambda ((f Nat) (x WS)) O)
+      (lambda ((s Cm) (t Cm) (is (-> Nat (-> WS Nat))) (it (-> Nat (-> WS Nat))))
+        (lambda ((f Nat) (x WS))
+          (plus (is f x) (Fl_rec (lambda (_ Fl) Nat) (it f (exec s f x)) O O (wF (exec s f x))))))
+      (lambda ((e Ex) (s Cm) (t Cm) (is (-> Nat (-> WS Nat))) (it (-> Nat (-> WS Nat))))
+        (lambda ((f Nat) (x WS))
+          (S (Bool_rec (lambda (_ Bool) Nat)
+               (it f x)
+               (plus (is f x) (Fl_rec (lambda (_ Fl) Nat) (S O) O O (wF (exec s f x))))
+               (zero e (wV x))))))
+      (lambda ((e Ex) (s Cm) (is (-> Nat (-> WS Nat))))
+        (lambda (f Nat)
+          (Nat_rec (lambda (_ Nat) (-> WS Nat))
+            (lambda (x WS) O)
+            (lambda ((g Nat) (loopc (-> WS Nat)))
+              (lambda (x WS)
+                (S (Bool_rec (lambda (_ Bool) Nat)
+                     O
+                     (plus (is g x) (Fl_rec (lambda (_ Fl) Nat) (S (loopc (exec s g x))) O O (wF (exec s g x))))
+                     (zero e (wV x))))))
+            f)))
+      c)))
+
+; 実行後の Notary の状態 X と Codicil の状態 Y の対応(E = 置き終わった次の文番号)
+;   続行中   : X は Y の変数・入力・出力を持ち、文番号 E にいて、止まっていない
+;   stop     : X の出力は Y と同じで、止まっている
+;   fuel 切れ: X の出力は Y と同じで、止まっていない
+(def tgt (-> Nat (-> notary.SS (-> WS notary.SS)))
+  (lambda ((E Nat) (X notary.SS) (Y WS))
+    (Fl_rec (lambda (_ Fl) notary.SS)
+      (notary.ss (wV Y) E (wI Y) (wO Y) false)
+      (notary.ss (nV X) (npc X) (nI X) (wO Y) true)
+      (notary.ss (nV X) (npc X) (nI X) (wO Y) false)
+      (wF Y))))
+(def Ok (-> Nat (-> notary.SS (-> WS Type0)))
+  (lambda ((E Nat) (X notary.SS) (Y WS)) (Eq notary.SS X (tgt E X Y))))
+
+; Notary プログラム P の文番号 b から、文の列 q が置かれている
+(def at (-> notary.Pg (-> Nat (-> notary.Pg Type0)))
+  (lambda ((P notary.Pg) (b Nat) (q notary.Pg))
+    (forall (i Nat) (-> (Eq Bool (lt i (plen q)) true)
+      (Eq notary.St (notary.sfetch P (plus i b)) (notary.sfetch q i))))))
+
+; 翻訳の正しさ(SIM): 文 c の翻訳を文番号 b に置いた P を、c のコストだけ走らせると、c の実行と対応する
+(def SIM Type0
+  (forall (c Cm) (forall (f Nat) (forall (b Nat) (forall (P notary.Pg)
+  (forall (V (-> Nat Nat)) (forall (i List) (forall (o List)
+    (-> (at P b (tr c b))
+        (Ok (cend c b)
+          (notary.nrun (cst c f (ws V i o going)) P (notary.ss V b i o false))
+          (exec c f (ws V i o going))))))))))))
+
+; 置き終わった次の文番号 = 翻訳の長さ + 置き始めの文番号
+(def CEND Type0
+  (forall (c Cm) (forall (b Nat) (Eq Nat (cend c b) (plus (plen (tr c b)) b)))))
+; ============================================================================
+;  codicil/parts/1_sim.af ── 翻訳の正しさ(SIM)と、置き終わりの文番号(CEND)の証明
+;
+;    cend_len  cend c b = plen (tr c b) + b(翻訳の長さだけ番号が進む)
+;    sim       文 c の翻訳を文番号 b に置いた P を cst 歩走らせると、exec c と対応する
+;
+;  sim は c についての帰納法。while だけは fuel についての内側の帰納法を重ねる。
+;  1 歩ごとの計算はカーネルに任せ、書き換えるのは次の 3 つだけ:
+;    sfetch P pc(配置 at から)、notary.eval (te e)(式の翻訳)、nrun (a + b)(notary.nrun_add)。
+;  分岐の条件 zero e V は Bool_rec でそのまま場合分けする(等式の仮定は要らない)。
+;  補題名はすべて sim_ で始める。
+; ============================================================================
+
+; ============================================================================
+;  式の翻訳は値を変えない
+; ============================================================================
+(def sim_opf_top
+  (forall (o Op) (forall (a Nat) (forall (c Nat) (Eq Nat (notary.opf (top o) a c) (opf o a c)))))
+  (lambda ((o Op) (a Nat) (c Nat))
+    (Op_rec (lambda (o Op) (Eq Nat (notary.opf (top o) a c) (opf o a c)))
+      (refl Nat (plus a c)) (refl Nat (monus a c)) (refl Nat (times a c)) (refl Nat (div a c)) (refl Nat (mod a c))
+      o)))
+
+(def sim_eval_te
+  (forall (e Ex) (forall (V (-> Nat Nat)) (Eq Nat (notary.eval (te e) V) (eval e V))))
+  (lambda ((e Ex) (V (-> Nat Nat)))
+    (Ex_rec (lambda (e Ex) (Eq Nat (notary.eval (te e) V) (eval e V)))
+      (lambda (n Nat) (refl Nat n))
+      (lambda (v Nat) (refl Nat (get V v)))
+      (lambda ((o Op) (x Ex) (y Ex)
+               (ihx (Eq Nat (notary.eval (te x) V) (eval x V)))
+               (ihy (Eq Nat (notary.eval (te y) V) (eval y V))))
+        (trans Nat
+          (notary.opf (top o) (notary.eval (te x) V) (notary.eval (te y) V))
+          (notary.opf (top o) (eval x V) (notary.eval (te y) V))
+          (opf o (eval x V) (eval y V))
+          (cong Nat Nat (lambda (z Nat) (notary.opf (top o) z (notary.eval (te y) V)))
+            (notary.eval (te x) V) (eval x V) ihx)
+          (trans Nat
+            (notary.opf (top o) (eval x V) (notary.eval (te y) V))
+            (notary.opf (top o) (eval x V) (eval y V))
+            (opf o (eval x V) (eval y V))
+            (cong Nat Nat (lambda (z Nat) (notary.opf (top o) (eval x V) z))
+              (notary.eval (te y) V) (eval y V) ihy)
+            (sim_opf_top o (eval x V) (eval y V)))))
+      (lambda ((x Ex) (ihx (Eq Nat (notary.eval (te x) V) (eval x V))))
+        (cong Nat Nat (lambda (z Nat) (get V z)) (notary.eval (te x) V) (eval x V) ihx))
+      e)))
+
+; ============================================================================
+;  足し算と大小
+; ============================================================================
+
+; c + (a + b) = (a + c) + b
+(def sim_L1 (forall (a Nat) (forall (c Nat) (forall (b Nat) (Eq Nat (plus c (plus a b)) (plus (plus a c) b)))))
+  (lambda ((a Nat) (c Nat) (b Nat))
+    (trans Nat (plus c (plus a b)) (plus a (plus c b)) (plus (plus a c) b)
+      (plus_swap c a b)
+      (eq_sym Nat (plus (plus a c) b) (plus a (plus c b)) (plus_assoc a c b)))))
+
+; c + S (a + S b) = S ((a + S c) + b)(when の置き終わり)
+(def sim_L2 (forall (a Nat) (forall (c Nat) (forall (b Nat)
+  (Eq Nat (plus c (S (plus a (S b)))) (S (plus (plus a (S c)) b))))))
+  (lambda ((a Nat) (c Nat) (b Nat))
+    (trans Nat (plus c (S (plus a (S b)))) (S (plus c (plus a (S b)))) (S (plus (plus a (S c)) b))
+      (plus_n_S c (plus a (S b)))
+      (trans Nat (S (plus c (plus a (S b)))) (S (plus (plus a c) (S b))) (S (plus (plus a (S c)) b))
+        (cong Nat Nat (lambda (z Nat) (S z)) (plus c (plus a (S b))) (plus (plus a c) (S b)) (sim_L1 a c (S b)))
+        (trans Nat (S (plus (plus a c) (S b))) (S (S (plus (plus a c) b))) (S (plus (plus a (S c)) b))
+          (cong Nat Nat (lambda (z Nat) (S z)) (plus (plus a c) (S b)) (S (plus (plus a c) b)) (plus_n_S (plus a c) b))
+          ; S (S ((a + c) + b)) は S ((S (a + c)) + b) そのもの
+          (cong Nat Nat (lambda (z Nat) (S (plus z b))) (S (plus a c)) (plus a (S c))
+            (eq_sym Nat (plus a (S c)) (S (plus a c)) (plus_n_S a c))))))))
+
+; i < r ならば c + i < c + r
+(def sim_lt_plus_r
+  (forall (c Nat) (forall (i Nat) (forall (r Nat) (-> (Eq Bool (lt i r) true) (Eq Bool (lt (plus c i) (plus c r)) true)))))
+  (lambda (c Nat)
+    (Nat_rec
+      (lambda (c Nat) (forall (i Nat) (forall (r Nat) (-> (Eq Bool (lt i r) true) (Eq Bool (lt (plus c i) (plus c r)) true)))))
+      (lambda ((i Nat) (r Nat) (h (Eq Bool (lt i r) true))) h)
+      (lambda ((k Nat) (ih (forall (i Nat) (forall (r Nat) (-> (Eq Bool (lt i r) true) (Eq Bool (lt (plus k i) (plus k r)) true))))))
+        ih)
+      c)))
+
+; i < a ならば i < a + c
+(def sim_lt_plus_lo
+  (forall (a Nat) (forall (c Nat) (forall (i Nat) (-> (Eq Bool (lt i a) true) (Eq Bool (lt i (plus a c)) true)))))
+  (lambda ((a Nat) (c Nat) (i Nat) (h (Eq Bool (lt i a) true)))
+    (trans Bool (lt i (plus a c)) (lt i (plus c a)) true
+      (cong Nat Bool (lambda (z Nat) (lt i z)) (plus a c) (plus c a) (plus_comm a c))
+      (leb_plus_l c (S i) a h))))
+
+; ============================================================================
+;  文の列の連結: 長さと取り出し
+; ============================================================================
+(def sim_plen_papp
+  (forall (x notary.Pg) (forall (y notary.Pg) (Eq Nat (plen (papp x y)) (plus (plen x) (plen y)))))
+  (lambda ((x notary.Pg) (y notary.Pg))
+    (notary.Pg_rec (lambda (x notary.Pg) (Eq Nat (plen (papp x y)) (plus (plen x) (plen y))))
+      (refl Nat (plen y))
+      (lambda ((s notary.St) (r notary.Pg) (ih (Eq Nat (plen (papp r y)) (plus (plen r) (plen y)))))
+        (cong Nat Nat (lambda (z Nat) (S z)) (plen (papp r y)) (plus (plen r) (plen y)) ih))
+      x)))
+
+; 前半の番号なら前半の文
+(def sim_fetch_lo
+  (forall (x notary.Pg) (forall (y notary.Pg) (forall (i Nat)
+    (-> (Eq Bool (lt i (plen x)) true) (Eq notary.St (notary.sfetch (papp x y) i) (notary.sfetch x i))))))
+  (lambda ((x notary.Pg) (y notary.Pg))
+    (notary.Pg_rec
+      (lambda (x notary.Pg) (forall (i Nat)
+        (-> (Eq Bool (lt i (plen x)) true) (Eq notary.St (notary.sfetch (papp x y) i) (notary.sfetch x i)))))
+      (lambda ((i Nat) (h (Eq Bool (lt i O) true)))
+        (absurdB (Eq notary.St (notary.sfetch y i) notary.shalt) (eq_sym Bool false true h)))
+      (lambda ((s notary.St) (r notary.Pg)
+               (ih (forall (i Nat)
+                     (-> (Eq Bool (lt i (plen r)) true) (Eq notary.St (notary.sfetch (papp r y) i) (notary.sfetch r i))))))
+        (lambda (i Nat)
+          (Nat_rec
+            (lambda (i Nat) (-> (Eq Bool (lt i (S (plen r))) true)
+              (Eq notary.St (notary.sfetch (notary.pcons s (papp r y)) i) (notary.sfetch (notary.pcons s r) i))))
+            (lambda (h (Eq Bool (lt O (S (plen r))) true)) (refl notary.St s))
+            (lambda ((j Nat) (_ (-> (Eq Bool (lt j (S (plen r))) true)
+                                  (Eq notary.St (notary.sfetch (notary.pcons s (papp r y)) j) (notary.sfetch (notary.pcons s r) j)))))
+              (lambda (h (Eq Bool (lt j (plen r)) true)) (ih j h)))
+            i)))
+      x)))
+
+; 後半は前半の長さだけずれる
+(def sim_fetch_hi
+  (forall (x notary.Pg) (forall (y notary.Pg) (forall (i Nat)
+    (Eq notary.St (notary.sfetch (papp x y) (plus (plen x) i)) (notary.sfetch y i)))))
+  (lambda ((x notary.Pg) (y notary.Pg))
+    (notary.Pg_rec
+      (lambda (x notary.Pg) (forall (i Nat) (Eq notary.St (notary.sfetch (papp x y) (plus (plen x) i)) (notary.sfetch y i))))
+      (lambda (i Nat) (refl notary.St (notary.sfetch y i)))
+      (lambda ((s notary.St) (r notary.Pg)
+               (ih (forall (i Nat) (Eq notary.St (notary.sfetch (papp r y) (plus (plen r) i)) (notary.sfetch y i)))))
+        ih)
+      x)))
+
+; ============================================================================
+;  置き終わりの文番号(CEND)
+; ============================================================================
+(def cend_len CEND
+  (lambda (c Cm)
+    (Cm_rec (lambda (c Cm) (forall (b Nat) (Eq Nat (cend c b) (plus (plen (tr c b)) b))))
+      (lambda ((v Nat) (e Ex) (b Nat)) (refl Nat (S b)))
+      (lambda ((a Ex) (e Ex) (b Nat)) (refl Nat (S b)))
+      (lambda ((v Nat) (b Nat)) (refl Nat (S b)))
+      (lambda ((e Ex) (b Nat)) (refl Nat (S b)))
+      (lambda (b Nat) (refl Nat (S b)))
+      (lambda (b Nat) (refl Nat b))
+      ; seq: cend t (cend s b) = |t| + (|s| + b) = (|s| + |t|) + b
+      (lambda ((s Cm) (t Cm)
+               (ihs (forall (b Nat) (Eq Nat (cend s b) (plus (plen (tr s b)) b))))
+               (iht (forall (b Nat) (Eq Nat (cend t b) (plus (plen (tr t b)) b)))))
+        (lambda (b Nat)
+          (trans Nat (cend t (cend s b)) (plus (plen (tr t (cend s b))) (cend s b))
+                     (plus (plen (papp (tr s b) (tr t (cend s b)))) b)
+            (iht (cend s b))
+            (trans Nat (plus (plen (tr t (cend s b))) (cend s b))
+                       (plus (plen (tr t (cend s b))) (plus (plen (tr s b)) b))
+                       (plus (plen (papp (tr s b) (tr t (cend s b)))) b)
+              (cong Nat Nat (lambda (z Nat) (plus (plen (tr t (cend s b))) z)) (cend s b) (plus (plen (tr s b)) b) (ihs b))
+              (trans Nat (plus (plen (tr t (cend s b))) (plus (plen (tr s b)) b))
+                         (plus (plus (plen (tr s b)) (plen (tr t (cend s b)))) b)
+                         (plus (plen (papp (tr s b) (tr t (cend s b)))) b)
+                (sim_L1 (plen (tr s b)) (plen (tr t (cend s b))) b)
+                (cong Nat Nat (lambda (z Nat) (plus z b))
+                  (plus (plen (tr s b)) (plen (tr t (cend s b)))) (plen (papp (tr s b) (tr t (cend s b))))
+                  (eq_sym Nat (plen (papp (tr s b) (tr t (cend s b)))) (plus (plen (tr s b)) (plen (tr t (cend s b))))
+                    (sim_plen_papp (tr s b) (tr t (cend s b))))))))))
+      ; when: 1 + |s| + 1 + |t|
+      (lambda ((e Ex) (s Cm) (t Cm)
+               (ihs (forall (b Nat) (Eq Nat (cend s b) (plus (plen (tr s b)) b))))
+               (iht (forall (b Nat) (Eq Nat (cend t b) (plus (plen (tr t b)) b)))))
+        (lambda (b Nat)
+          (trans Nat (cend t (S (cend s (S b))))
+                     (plus (plen (tr t (S (cend s (S b))))) (S (cend s (S b))))
+                     (S (plus (plen (papp (tr s (S b)) (notary.pcons (notary.sjmp (cend t (S (cend s (S b))))) (tr t (S (cend s (S b))))))) b))
+            (iht (S (cend s (S b))))
+            (trans Nat (plus (plen (tr t (S (cend s (S b))))) (S (cend s (S b))))
+                       (plus (plen (tr t (S (cend s (S b))))) (S (plus (plen (tr s (S b))) (S b))))
+                       (S (plus (plen (papp (tr s (S b)) (notary.pcons (notary.sjmp (cend t (S (cend s (S b))))) (tr t (S (cend s (S b))))))) b))
+              (cong Nat Nat (lambda (z Nat) (plus (plen (tr t (S (cend s (S b))))) (S z)))
+                (cend s (S b)) (plus (plen (tr s (S b))) (S b)) (ihs (S b)))
+              (trans Nat (plus (plen (tr t (S (cend s (S b))))) (S (plus (plen (tr s (S b))) (S b))))
+                         (S (plus (plus (plen (tr s (S b))) (S (plen (tr t (S (cend s (S b))))))) b))
+                         (S (plus (plen (papp (tr s (S b)) (notary.pcons (notary.sjmp (cend t (S (cend s (S b))))) (tr t (S (cend s (S b))))))) b))
+                (sim_L2 (plen (tr s (S b))) (plen (tr t (S (cend s (S b))))) b)
+                (cong Nat Nat (lambda (z Nat) (S (plus z b)))
+                  (plus (plen (tr s (S b))) (S (plen (tr t (S (cend s (S b)))))))
+                  (plen (papp (tr s (S b)) (notary.pcons (notary.sjmp (cend t (S (cend s (S b))))) (tr t (S (cend s (S b)))))))
+                  (eq_sym Nat
+                    (plen (papp (tr s (S b)) (notary.pcons (notary.sjmp (cend t (S (cend s (S b))))) (tr t (S (cend s (S b)))))))
+                    (plus (plen (tr s (S b))) (S (plen (tr t (S (cend s (S b)))))))
+                    (sim_plen_papp (tr s (S b)) (notary.pcons (notary.sjmp (cend t (S (cend s (S b))))) (tr t (S (cend s (S b)))))))))))))
+      ; while: 1 + |s| + 1
+      (lambda ((e Ex) (s Cm) (ihs (forall (b Nat) (Eq Nat (cend s b) (plus (plen (tr s b)) b)))))
+        (lambda (b Nat)
+          (trans Nat (S (cend s (S b))) (S (plus (plen (tr s (S b))) (S b)))
+                     (S (plus (plen (papp (tr s (S b)) (one (notary.sjmp b)))) b))
+            (cong Nat Nat (lambda (z Nat) (S z)) (cend s (S b)) (plus (plen (tr s (S b))) (S b)) (ihs (S b)))
+            (trans Nat (S (plus (plen (tr s (S b))) (S b))) (S (S (plus (plen (tr s (S b))) b)))
+                       (S (plus (plen (papp (tr s (S b)) (one (notary.sjmp b)))) b))
+              (cong Nat Nat (lambda (z Nat) (S z)) (plus (plen (tr s (S b))) (S b)) (S (plus (plen (tr s (S b))) b))
+                (plus_n_S (plen (tr s (S b))) b))
+              (cong Nat Nat (lambda (z Nat) (S (plus z b)))
+                (S (plen (tr s (S b)))) (plen (papp (tr s (S b)) (one (notary.sjmp b))))
+                (eq_sym Nat (plen (papp (tr s (S b)) (one (notary.sjmp b)))) (S (plen (tr s (S b))))
+                  (trans Nat (plen (papp (tr s (S b)) (one (notary.sjmp b)))) (plus (plen (tr s (S b))) (S O)) (S (plen (tr s (S b))))
+                    (sim_plen_papp (tr s (S b)) (one (notary.sjmp b)))
+                    (plus_1r (plen (tr s (S b)))))))))))
+      c)))
+
+; ============================================================================
+;  配置 at の分解: 先頭の文・残り・連結の前半/後半・番号の付け替え
+; ============================================================================
+(def sim_at_hd
+  (forall (P notary.Pg) (forall (b Nat) (forall (s notary.St) (forall (r notary.Pg)
+    (-> (at P b (notary.pcons s r)) (Eq notary.St (notary.sfetch P b) s))))))
+  (lambda ((P notary.Pg) (b Nat) (s notary.St) (r notary.Pg) (h (at P b (notary.pcons s r))))
+    (h O (refl Bool true))))
+
+(def sim_at_tl
+  (forall (P notary.Pg) (forall (b Nat) (forall (s notary.St) (forall (r notary.Pg)
+    (-> (at P b (notary.pcons s r)) (at P (S b) r))))))
+  (lambda ((P notary.Pg) (b Nat) (s notary.St) (r notary.Pg) (h (at P b (notary.pcons s r)))
+           (i Nat) (hi (Eq Bool (lt i (plen r)) true)))
+    (trans notary.St (notary.sfetch P (plus i (S b))) (notary.sfetch P (S (plus i b))) (notary.sfetch r i)
+      (cong Nat notary.St (lambda (z Nat) (notary.sfetch P z)) (plus i (S b)) (S (plus i b)) (plus_n_S i b))
+      (h (S i) hi))))
+
+(def sim_at_app_l
+  (forall (P notary.Pg) (forall (b Nat) (forall (x notary.Pg) (forall (y notary.Pg)
+    (-> (at P b (papp x y)) (at P b x))))))
+  (lambda ((P notary.Pg) (b Nat) (x notary.Pg) (y notary.Pg) (h (at P b (papp x y)))
+           (i Nat) (hi (Eq Bool (lt i (plen x)) true)))
+    (trans notary.St (notary.sfetch P (plus i b)) (notary.sfetch (papp x y) i) (notary.sfetch x i)
+      (h i (trans Bool (lt i (plen (papp x y))) (lt i (plus (plen x) (plen y))) true
+             (cong Nat Bool (lambda (z Nat) (lt i z)) (plen (papp x y)) (plus (plen x) (plen y)) (sim_plen_papp x y))
+             (sim_lt_plus_lo (plen x) (plen y) i hi)))
+      (sim_fetch_lo x y i hi))))
+
+(def sim_at_app_r
+  (forall (P notary.Pg) (forall (b Nat) (forall (x notary.Pg) (forall (y notary.Pg)
+    (-> (at P b (papp x y)) (at P (plus (plen x) b) y))))))
+  (lambda ((P notary.Pg) (b Nat) (x notary.Pg) (y notary.Pg) (h (at P b (papp x y)))
+           (i Nat) (hi (Eq Bool (lt i (plen y)) true)))
+    (trans notary.St (notary.sfetch P (plus i (plus (plen x) b))) (notary.sfetch P (plus (plus (plen x) i) b)) (notary.sfetch y i)
+      (cong Nat notary.St (lambda (z Nat) (notary.sfetch P z))
+        (plus i (plus (plen x) b)) (plus (plus (plen x) i) b) (sim_L1 (plen x) i b))
+      (trans notary.St (notary.sfetch P (plus (plus (plen x) i) b)) (notary.sfetch (papp x y) (plus (plen x) i)) (notary.sfetch y i)
+        (h (plus (plen x) i)
+          (trans Bool (lt (plus (plen x) i) (plen (papp x y))) (lt (plus (plen x) i) (plus (plen x) (plen y))) true
+            (cong Nat Bool (lambda (z Nat) (lt (plus (plen x) i) z)) (plen (papp x y)) (plus (plen x) (plen y)) (sim_plen_papp x y))
+            (sim_lt_plus_r (plen x) i (plen y) hi)))
+        (sim_fetch_hi x y i)))))
+
+(def sim_at_mv
+  (forall (P notary.Pg) (forall (a Nat) (forall (c Nat) (forall (q notary.Pg)
+    (-> (Eq Nat a c) (-> (at P a q) (at P c q)))))))
+  (lambda ((P notary.Pg) (a Nat) (c Nat) (q notary.Pg) (e (Eq Nat a c)) (h (at P a q)))
+    (J Nat a (lambda ((z Nat) (_ (Eq Nat a z))) (at P z q)) h c e)))
+
+; s の翻訳の直後(cend s b)から y が置かれている
+(def sim_at_after
+  (forall (P notary.Pg) (forall (s Cm) (forall (b Nat) (forall (y notary.Pg)
+    (-> (at P b (papp (tr s b) y)) (at P (cend s b) y))))))
+  (lambda ((P notary.Pg) (s Cm) (b Nat) (y notary.Pg) (h (at P b (papp (tr s b) y))))
+    (sim_at_mv P (plus (plen (tr s b)) b) (cend s b) y
+      (eq_sym Nat (cend s b) (plus (plen (tr s b)) b) (cend_len s b))
+      (sim_at_app_r P b (tr s b) y h))))
+
+; ============================================================================
+;  Notary の 1 歩と、対応 Ok の書き換え
+; ============================================================================
+
+; 文番号 b の文が s なら、1 歩は sexec1 … s
+(def sim_step1
+  (forall (P notary.Pg) (forall (V (-> Nat Nat)) (forall (b Nat) (forall (i List) (forall (o List) (forall (s notary.St)
+    (-> (Eq notary.St (notary.sfetch P b) s)
+        (Eq notary.SS (notary.nstep P (notary.ss V b i o false)) (notary.sexec1 V b i o s)))))))))
+  (lambda ((P notary.Pg) (V (-> Nat Nat)) (b Nat) (i List) (o List) (s notary.St) (h (Eq notary.St (notary.sfetch P b) s)))
+    (cong notary.St notary.SS (lambda (z notary.St) (notary.sexec1 V b i o z)) (notary.sfetch P b) s h)))
+
+; 分岐 sjz (te e) l の 1 歩: 行き先は zero e V で決まる
+(def sim_jz
+  (forall (P notary.Pg) (forall (V (-> Nat Nat)) (forall (b Nat) (forall (i List) (forall (o List)
+  (forall (e Ex) (forall (l Nat) (forall (r notary.Pg)
+    (-> (at P b (notary.pcons (notary.sjz (te e) l) r))
+        (Eq notary.SS (notary.nstep P (notary.ss V b i o false))
+                      (notary.ss V (Bool_rec (lambda (_ Bool) Nat) l (S b) (zero e V)) i o false)))))))))))
+  (lambda ((P notary.Pg) (V (-> Nat Nat)) (b Nat) (i List) (o List) (e Ex) (l Nat) (r notary.Pg)
+           (h (at P b (notary.pcons (notary.sjz (te e) l) r))))
+    (trans notary.SS (notary.nstep P (notary.ss V b i o false)) (notary.sexec1 V b i o (notary.sjz (te e) l))
+                     (notary.ss V (Bool_rec (lambda (_ Bool) Nat) l (S b) (zero e V)) i o false)
+      (sim_step1 P V b i o (notary.sjz (te e) l) (sim_at_hd P b (notary.sjz (te e) l) r h))
+      (cong Nat notary.SS (lambda (n Nat) (notary.ss V (Bool_rec (lambda (_ Bool) Nat) l (S b) (eqb n O)) i o false))
+        (notary.eval (te e) V) (eval e V) (sim_eval_te e V)))))
+
+; X = X' なら Ok E X' Y から Ok E X Y
+(def sim_ok_mv
+  (forall (E Nat) (forall (Y WS) (forall (X notary.SS) (forall (X2 notary.SS)
+    (-> (Eq notary.SS X X2) (-> (Ok E X2 Y) (Ok E X Y)))))))
+  (lambda ((E Nat) (Y WS) (X notary.SS) (X2 notary.SS) (e (Eq notary.SS X X2)) (h (Ok E X2 Y)))
+    (J notary.SS X2 (lambda ((Z notary.SS) (_ (Eq notary.SS X2 Z))) (Ok E Z Y)) h X (eq_sym notary.SS X X2 e))))
+
+; ============================================================================
+;  続き: 前半が終わった状態 Y から、続行中のときだけ続き k(n 歩)を走らせる
+;    停止・fuel 切れなら 0 歩で Y のまま。tgt はそのとき番号を見ないので、対応はそのまま引き継がれる
+; ============================================================================
+(def sim_cont
+  (forall (E Nat) (forall (Es Nat) (forall (P notary.Pg) (forall (k (-> WS WS)) (forall (n (-> WS Nat))
+    (-> (forall (V (-> Nat Nat)) (forall (i List) (forall (o List)
+          (Ok E (notary.nrun (n (ws V i o going)) P (notary.ss V Es i o false)) (k (ws V i o going))))))
+      (forall (Y WS) (forall (X notary.SS)
+        (-> (Ok Es X Y)
+            (Ok E (notary.nrun (Fl_rec (lambda (_ Fl) Nat) (n Y) O O (wF Y)) P X) (andThen Y k)))))))))))
+  (lambda ((E Nat) (Es Nat) (P notary.Pg) (k (-> WS WS)) (n (-> WS Nat))
+           (H (forall (V (-> Nat Nat)) (forall (i List) (forall (o List)
+                (Ok E (notary.nrun (n (ws V i o going)) P (notary.ss V Es i o false)) (k (ws V i o going)))))))
+           (Y WS))
+    (WS_rec
+      (lambda (Y WS) (forall (X notary.SS)
+        (-> (Ok Es X Y) (Ok E (notary.nrun (Fl_rec (lambda (_ Fl) Nat) (n Y) O O (wF Y)) P X) (andThen Y k)))))
+      (lambda ((V (-> Nat Nat)) (i List) (o List) (fl Fl))
+        (Fl_rec
+          (lambda (fl Fl) (forall (X notary.SS)
+            (-> (Ok Es X (ws V i o fl))
+                (Ok E (notary.nrun (Fl_rec (lambda (_ Fl) Nat) (n (ws V i o fl)) O O fl) P X) (andThen (ws V i o fl) k)))))
+          (lambda ((X notary.SS) (h (Ok Es X (ws V i o going))))
+            (sim_ok_mv E (k (ws V i o going))
+              (notary.nrun (n (ws V i o going)) P X) (notary.nrun (n (ws V i o going)) P (notary.ss V Es i o false))
+              (cong notary.SS notary.SS (lambda (z notary.SS) (notary.nrun (n (ws V i o going)) P z)) X (notary.ss V Es i o false) h)
+              (H V i o)))
+          (lambda ((X notary.SS) (h (Ok Es X (ws V i o stopped)))) h)
+          (lambda ((X notary.SS) (h (Ok Es X (ws V i o tired)))) h)
+          fl))
+      Y)))
+
+; when の then 側: 続行中なら sjmp E の 1 歩だけ(結果は Y のまま)
+(def sim_cont1
+  (forall (E Nat) (forall (Es Nat) (forall (P notary.Pg)
+    (-> (Eq notary.St (notary.sfetch P Es) (notary.sjmp E))
+      (forall (Y WS) (forall (X notary.SS)
+        (-> (Ok Es X Y)
+            (Ok E (notary.nrun (Fl_rec (lambda (_ Fl) Nat) (S O) O O (wF Y)) P X) Y))))))))
+  (lambda ((E Nat) (Es Nat) (P notary.Pg) (hj (Eq notary.St (notary.sfetch P Es) (notary.sjmp E))) (Y WS))
+    (WS_rec
+      (lambda (Y WS) (forall (X notary.SS)
+        (-> (Ok Es X Y) (Ok E (notary.nrun (Fl_rec (lambda (_ Fl) Nat) (S O) O O (wF Y)) P X) Y))))
+      (lambda ((V (-> Nat Nat)) (i List) (o List) (fl Fl))
+        (Fl_rec
+          (lambda (fl Fl) (forall (X notary.SS)
+            (-> (Ok Es X (ws V i o fl))
+                (Ok E (notary.nrun (Fl_rec (lambda (_ Fl) Nat) (S O) O O fl) P X) (ws V i o fl)))))
+          (lambda ((X notary.SS) (h (Ok Es X (ws V i o going))))
+            (trans notary.SS (notary.nrun (S O) P X) (notary.nrun (S O) P (notary.ss V Es i o false)) (notary.ss V E i o false)
+              (cong notary.SS notary.SS (lambda (z notary.SS) (notary.nrun (S O) P z)) X (notary.ss V Es i o false) h)
+              (sim_step1 P V Es i o (notary.sjmp E) hj)))
+          (lambda ((X notary.SS) (h (Ok Es X (ws V i o stopped)))) h)
+          (lambda ((X notary.SS) (h (Ok Es X (ws V i o tired)))) h)
+          fl))
+      Y)))
+
+; ============================================================================
+;  翻訳の正しさ(SIM)
+; ============================================================================
+(def sim_P (-> Cm Type0)
+  (lambda (c Cm)
+    (forall (f Nat) (forall (b Nat) (forall (P notary.Pg)
+    (forall (V (-> Nat Nat)) (forall (i List) (forall (o List)
+      (-> (at P b (tr c b))
+          (Ok (cend c b)
+            (notary.nrun (cst c f (ws V i o going)) P (notary.ss V b i o false))
+            (exec c f (ws V i o going))))))))))))
+
+(def sim SIM
+  (lambda (c Cm)
+    (Cm_rec (lambda (c Cm) (sim_P c))
+      ; 単純な文: 1 歩。文を取り出し、式の値を書き換える
+      (lambda ((v Nat) (e Ex) (f Nat) (b Nat) (P notary.Pg) (V (-> Nat Nat)) (i List) (o List)
+               (h (at P b (tr (assign v e) b))))
+        (trans notary.SS (notary.nstep P (notary.ss V b i o false)) (notary.sexec1 V b i o (notary.sset v (te e)))
+                         (notary.ss (upd V v (eval e V)) (S b) i o false)
+          (sim_step1 P V b i o (notary.sset v (te e)) (sim_at_hd P b (notary.sset v (te e)) notary.pnil h))
+          (cong Nat notary.SS (lambda (n Nat) (notary.ss (upd V v n) (S b) i o false))
+            (notary.eval (te e) V) (eval e V) (sim_eval_te e V))))
+      (lambda ((a Ex) (e Ex) (f Nat) (b Nat) (P notary.Pg) (V (-> Nat Nat)) (i List) (o List)
+               (h (at P b (tr (store a e) b))))
+        (trans notary.SS (notary.nstep P (notary.ss V b i o false)) (notary.sexec1 V b i o (notary.sstore (te a) (te e)))
+                         (notary.ss (upd V (eval a V) (eval e V)) (S b) i o false)
+          (sim_step1 P V b i o (notary.sstore (te a) (te e)) (sim_at_hd P b (notary.sstore (te a) (te e)) notary.pnil h))
+          (trans notary.SS
+            (notary.ss (upd V (notary.eval (te a) V) (notary.eval (te e) V)) (S b) i o false)
+            (notary.ss (upd V (eval a V) (notary.eval (te e) V)) (S b) i o false)
+            (notary.ss (upd V (eval a V) (eval e V)) (S b) i o false)
+            (cong Nat notary.SS (lambda (n Nat) (notary.ss (upd V n (notary.eval (te e) V)) (S b) i o false))
+              (notary.eval (te a) V) (eval a V) (sim_eval_te a V))
+            (cong Nat notary.SS (lambda (n Nat) (notary.ss (upd V (eval a V) n) (S b) i o false))
+              (notary.eval (te e) V) (eval e V) (sim_eval_te e V)))))
+      (lambda ((v Nat) (f Nat) (b Nat) (P notary.Pg) (V (-> Nat Nat)) (i List) (o List)
+               (h (at P b (tr (read v) b))))
+        (sim_step1 P V b i o (notary.sgetc v) (sim_at_hd P b (notary.sgetc v) notary.pnil h)))
+      (lambda ((e Ex) (f Nat) (b Nat) (P notary.Pg) (V (-> Nat Nat)) (i List) (o List)
+               (h (at P b (tr (write e) b))))
+        (trans notary.SS (notary.nstep P (notary.ss V b i o false)) (notary.sexec1 V b i o (notary.sputc (te e)))
+                         (notary.ss V (S b) i (cons (eval e V) o) false)
+          (sim_step1 P V b i o (notary.sputc (te e)) (sim_at_hd P b (notary.sputc (te e)) notary.pnil h))
+          (cong Nat notary.SS (lambda (n Nat) (notary.ss V (S b) i (cons n o) false))
+            (notary.eval (te e) V) (eval e V) (sim_eval_te e V))))
+      ; stop: 1 歩で止まった状態。tgt は X 自身の成分を見るので、X を具体形に書き換えてから refl
+      (lambda ((f Nat) (b Nat) (P notary.Pg) (V (-> Nat Nat)) (i List) (o List)
+               (h (at P b (tr stop b))))
+        (J notary.SS (notary.ss V b i o true)
+          (lambda ((Z notary.SS) (_ (Eq notary.SS (notary.ss V b i o true) Z)))
+            (Eq notary.SS Z (notary.ss (nV Z) (npc Z) (nI Z) o true)))
+          (refl notary.SS (notary.ss V b i o true))
+          (notary.nstep P (notary.ss V b i o false))
+          (eq_sym notary.SS (notary.nstep P (notary.ss V b i o false)) (notary.ss V b i o true)
+            (sim_step1 P V b i o notary.shalt (sim_at_hd P b notary.shalt notary.pnil h)))))
+      ; skip: 0 歩
+      (lambda ((f Nat) (b Nat) (P notary.Pg) (V (-> Nat Nat)) (i List) (o List)
+               (h (at P b (tr skip b))))
+        (refl notary.SS (notary.ss V b i o false)))
+      ; seq: s を走らせ(nrun_add で歩数を分ける)、続行中なら t を cend s b から
+      (lambda ((s Cm) (t Cm) (ihs (sim_P s)) (iht (sim_P t))
+               (f Nat) (b Nat) (P notary.Pg) (V (-> Nat Nat)) (i List) (o List)
+               (h (at P b (tr (seq s t) b))))
+        (sim_ok_mv (cend t (cend s b)) (andThen (exec s f (ws V i o going)) (exec t f))
+          (notary.nrun (plus (cst s f (ws V i o going))
+                             (Fl_rec (lambda (_ Fl) Nat) (cst t f (exec s f (ws V i o going))) O O (wF (exec s f (ws V i o going)))))
+                       P (notary.ss V b i o false))
+          (notary.nrun (Fl_rec (lambda (_ Fl) Nat) (cst t f (exec s f (ws V i o going))) O O (wF (exec s f (ws V i o going))))
+                       P (notary.nrun (cst s f (ws V i o going)) P (notary.ss V b i o false)))
+          (notary.nrun_add (cst s f (ws V i o going))
+            (Fl_rec (lambda (_ Fl) Nat) (cst t f (exec s f (ws V i o going))) O O (wF (exec s f (ws V i o going))))
+            P (notary.ss V b i o false))
+          (sim_cont (cend t (cend s b)) (cend s b) P (exec t f) (cst t f)
+            (lambda ((V2 (-> Nat Nat)) (i2 List) (o2 List))
+              (iht f (cend s b) P V2 i2 o2 (sim_at_after P s b (tr t (cend s b)) h)))
+            (exec s f (ws V i o going))
+            (notary.nrun (cst s f (ws V i o going)) P (notary.ss V b i o false))
+            (ihs f b P V i o (sim_at_app_l P b (tr s b) (tr t (cend s b)) h)))))
+      ; when: sjz の 1 歩の後、zero e V で場合分け
+      ;   true(e = 0) → t の先頭 S (cend s (S b)) へ飛び、t を走らせる
+      ;   false       → S b から s を走らせ、続行中なら sjmp で END へ
+      (lambda ((e Ex) (s Cm) (t Cm) (ihs (sim_P s)) (iht (sim_P t))
+               (f Nat) (b Nat) (P notary.Pg) (V (-> Nat Nat)) (i List) (o List)
+               (h (at P b (tr (when e s t) b))))
+        (sim_ok_mv (cend t (S (cend s (S b))))
+          (Bool_rec (lambda (_ Bool) WS) (exec t f (ws V i o going)) (exec s f (ws V i o going)) (zero e V))
+          (notary.nrun
+            (Bool_rec (lambda (_ Bool) Nat)
+              (cst t f (ws V i o going))
+              (plus (cst s f (ws V i o going)) (Fl_rec (lambda (_ Fl) Nat) (S O) O O (wF (exec s f (ws V i o going)))))
+              (zero e V))
+            P (notary.nstep P (notary.ss V b i o false)))
+          (notary.nrun
+            (Bool_rec (lambda (_ Bool) Nat)
+              (cst t f (ws V i o going))
+              (plus (cst s f (ws V i o going)) (Fl_rec (lambda (_ Fl) Nat) (S O) O O (wF (exec s f (ws V i o going)))))
+              (zero e V))
+            P (notary.ss V (Bool_rec (lambda (_ Bool) Nat) (S (cend s (S b))) (S b) (zero e V)) i o false))
+          (cong notary.SS notary.SS
+            (lambda (z notary.SS)
+              (notary.nrun
+                (Bool_rec (lambda (_ Bool) Nat)
+                  (cst t f (ws V i o going))
+                  (plus (cst s f (ws V i o going)) (Fl_rec (lambda (_ Fl) Nat) (S O) O O (wF (exec s f (ws V i o going)))))
+                  (zero e V))
+                P z))
+            (notary.nstep P (notary.ss V b i o false))
+            (notary.ss V (Bool_rec (lambda (_ Bool) Nat) (S (cend s (S b))) (S b) (zero e V)) i o false)
+            (sim_jz P V b i o e (S (cend s (S b)))
+              (papp (tr s (S b)) (notary.pcons (notary.sjmp (cend t (S (cend s (S b))))) (tr t (S (cend s (S b)))))) h))
+          (Bool_rec
+            (lambda (z Bool)
+              (Ok (cend t (S (cend s (S b))))
+                (notary.nrun
+                  (Bool_rec (lambda (_ Bool) Nat)
+                    (cst t f (ws V i o going))
+                    (plus (cst s f (ws V i o going)) (Fl_rec (lambda (_ Fl) Nat) (S O) O O (wF (exec s f (ws V i o going)))))
+                    z)
+                  P (notary.ss V (Bool_rec (lambda (_ Bool) Nat) (S (cend s (S b))) (S b) z) i o false))
+                (Bool_rec (lambda (_ Bool) WS) (exec t f (ws V i o going)) (exec s f (ws V i o going)) z)))
+            (iht f (S (cend s (S b))) P V i o
+              (sim_at_tl P (cend s (S b)) (notary.sjmp (cend t (S (cend s (S b))))) (tr t (S (cend s (S b))))
+                (sim_at_after P s (S b) (notary.pcons (notary.sjmp (cend t (S (cend s (S b))))) (tr t (S (cend s (S b)))))
+                  (sim_at_tl P b (notary.sjz (te e) (S (cend s (S b))))
+                    (papp (tr s (S b)) (notary.pcons (notary.sjmp (cend t (S (cend s (S b))))) (tr t (S (cend s (S b)))))) h))))
+            (sim_ok_mv (cend t (S (cend s (S b)))) (exec s f (ws V i o going))
+              (notary.nrun (plus (cst s f (ws V i o going)) (Fl_rec (lambda (_ Fl) Nat) (S O) O O (wF (exec s f (ws V i o going)))))
+                P (notary.ss V (S b) i o false))
+              (notary.nrun (Fl_rec (lambda (_ Fl) Nat) (S O) O O (wF (exec s f (ws V i o going))))
+                P (notary.nrun (cst s f (ws V i o going)) P (notary.ss V (S b) i o false)))
+              (notary.nrun_add (cst s f (ws V i o going)) (Fl_rec (lambda (_ Fl) Nat) (S O) O O (wF (exec s f (ws V i o going))))
+                P (notary.ss V (S b) i o false))
+              (sim_cont1 (cend t (S (cend s (S b)))) (cend s (S b)) P
+                (sim_at_hd P (cend s (S b)) (notary.sjmp (cend t (S (cend s (S b))))) (tr t (S (cend s (S b))))
+                  (sim_at_after P s (S b) (notary.pcons (notary.sjmp (cend t (S (cend s (S b))))) (tr t (S (cend s (S b)))))
+                    (sim_at_tl P b (notary.sjz (te e) (S (cend s (S b))))
+                      (papp (tr s (S b)) (notary.pcons (notary.sjmp (cend t (S (cend s (S b))))) (tr t (S (cend s (S b)))))) h)))
+                (exec s f (ws V i o going))
+                (notary.nrun (cst s f (ws V i o going)) P (notary.ss V (S b) i o false))
+                (ihs f (S b) P V i o
+                  (sim_at_app_l P (S b) (tr s (S b)) (notary.pcons (notary.sjmp (cend t (S (cend s (S b))))) (tr t (S (cend s (S b)))))
+                    (sim_at_tl P b (notary.sjz (te e) (S (cend s (S b))))
+                      (papp (tr s (S b)) (notary.pcons (notary.sjmp (cend t (S (cend s (S b))))) (tr t (S (cend s (S b)))))) h)))))
+            (zero e V))))
+      ; while: fuel についての帰納法(V i o を一般化)
+      ;   fuel 0     → 0 歩、fuel 切れ
+      ;   fuel S g   → sjz の 1 歩。zero なら END(= cend (while e s) b)へ抜けて終わり、
+      ;                そうでなければ本体を S b から、続行中なら sjmp b の 1 歩の後 fuel g の帰納法の仮定
+      (lambda ((e Ex) (s Cm) (ihs (sim_P s)) (f Nat) (b Nat) (P notary.Pg))
+        (Nat_rec
+          (lambda (g Nat)
+            (forall (V (-> Nat Nat)) (forall (i List) (forall (o List)
+              (-> (at P b (tr (while e s) b))
+                  (Ok (S (cend s (S b)))
+                    (notary.nrun (cst (while e s) g (ws V i o going)) P (notary.ss V b i o false))
+                    (exec (while e s) g (ws V i o going))))))))
+          (lambda ((V (-> Nat Nat)) (i List) (o List) (h (at P b (tr (while e s) b))))
+            (refl notary.SS (notary.ss V b i o false)))
+          (lambda ((g Nat)
+                   (ihg (forall (V (-> Nat Nat)) (forall (i List) (forall (o List)
+                          (-> (at P b (tr (while e s) b))
+                              (Ok (S (cend s (S b)))
+                                (notary.nrun (cst (while e s) g (ws V i o going)) P (notary.ss V b i o false))
+                                (exec (while e s) g (ws V i o going))))))))
+                   (V (-> Nat Nat)) (i List) (o List) (h (at P b (tr (while e s) b))))
+            (sim_ok_mv (S (cend s (S b)))
+              (Bool_rec (lambda (_ Bool) WS) (ws V i o going)
+                (andThen (exec s g (ws V i o going)) (exec (while e s) g)) (zero e V))
+              (notary.nrun
+                (Bool_rec (lambda (_ Bool) Nat) O
+                  (plus (cst s g (ws V i o going))
+                    (Fl_rec (lambda (_ Fl) Nat) (S (cst (while e s) g (exec s g (ws V i o going)))) O O (wF (exec s g (ws V i o going)))))
+                  (zero e V))
+                P (notary.nstep P (notary.ss V b i o false)))
+              (notary.nrun
+                (Bool_rec (lambda (_ Bool) Nat) O
+                  (plus (cst s g (ws V i o going))
+                    (Fl_rec (lambda (_ Fl) Nat) (S (cst (while e s) g (exec s g (ws V i o going)))) O O (wF (exec s g (ws V i o going)))))
+                  (zero e V))
+                P (notary.ss V (Bool_rec (lambda (_ Bool) Nat) (S (cend s (S b))) (S b) (zero e V)) i o false))
+              (cong notary.SS notary.SS
+                (lambda (z notary.SS)
+                  (notary.nrun
+                    (Bool_rec (lambda (_ Bool) Nat) O
+                      (plus (cst s g (ws V i o going))
+                        (Fl_rec (lambda (_ Fl) Nat) (S (cst (while e s) g (exec s g (ws V i o going)))) O O (wF (exec s g (ws V i o going)))))
+                      (zero e V))
+                    P z))
+                (notary.nstep P (notary.ss V b i o false))
+                (notary.ss V (Bool_rec (lambda (_ Bool) Nat) (S (cend s (S b))) (S b) (zero e V)) i o false)
+                (sim_jz P V b i o e (S (cend s (S b))) (papp (tr s (S b)) (one (notary.sjmp b))) h))
+              (Bool_rec
+                (lambda (z Bool)
+                  (Ok (S (cend s (S b)))
+                    (notary.nrun
+                      (Bool_rec (lambda (_ Bool) Nat) O
+                        (plus (cst s g (ws V i o going))
+                          (Fl_rec (lambda (_ Fl) Nat) (S (cst (while e s) g (exec s g (ws V i o going)))) O O (wF (exec s g (ws V i o going)))))
+                        z)
+                      P (notary.ss V (Bool_rec (lambda (_ Bool) Nat) (S (cend s (S b))) (S b) z) i o false))
+                    (Bool_rec (lambda (_ Bool) WS) (ws V i o going)
+                      (andThen (exec s g (ws V i o going)) (exec (while e s) g)) z)))
+                (refl notary.SS (notary.ss V (S (cend s (S b))) i o false))
+                (sim_ok_mv (S (cend s (S b))) (andThen (exec s g (ws V i o going)) (exec (while e s) g))
+                  (notary.nrun
+                    (plus (cst s g (ws V i o going))
+                      (Fl_rec (lambda (_ Fl) Nat) (S (cst (while e s) g (exec s g (ws V i o going)))) O O (wF (exec s g (ws V i o going)))))
+                    P (notary.ss V (S b) i o false))
+                  (notary.nrun
+                    (Fl_rec (lambda (_ Fl) Nat) (S (cst (while e s) g (exec s g (ws V i o going)))) O O (wF (exec s g (ws V i o going))))
+                    P (notary.nrun (cst s g (ws V i o going)) P (notary.ss V (S b) i o false)))
+                  (notary.nrun_add (cst s g (ws V i o going))
+                    (Fl_rec (lambda (_ Fl) Nat) (S (cst (while e s) g (exec s g (ws V i o going)))) O O (wF (exec s g (ws V i o going))))
+                    P (notary.ss V (S b) i o false))
+                  (sim_cont (S (cend s (S b))) (cend s (S b)) P (exec (while e s) g)
+                    (lambda (y WS) (S (cst (while e s) g y)))
+                    ; 続行中: sjmp b の 1 歩で先頭へ戻り、fuel g の帰納法の仮定
+                    (lambda ((V2 (-> Nat Nat)) (i2 List) (o2 List))
+                      (sim_ok_mv (S (cend s (S b))) (exec (while e s) g (ws V2 i2 o2 going))
+                        (notary.nrun (S (cst (while e s) g (ws V2 i2 o2 going))) P (notary.ss V2 (cend s (S b)) i2 o2 false))
+                        (notary.nrun (cst (while e s) g (ws V2 i2 o2 going)) P (notary.ss V2 b i2 o2 false))
+                        (cong notary.SS notary.SS
+                          (lambda (z notary.SS) (notary.nrun (cst (while e s) g (ws V2 i2 o2 going)) P z))
+                          (notary.nstep P (notary.ss V2 (cend s (S b)) i2 o2 false))
+                          (notary.ss V2 b i2 o2 false)
+                          (sim_step1 P V2 (cend s (S b)) i2 o2 (notary.sjmp b)
+                            (sim_at_hd P (cend s (S b)) (notary.sjmp b) notary.pnil
+                              (sim_at_after P s (S b) (one (notary.sjmp b))
+                                (sim_at_tl P b (notary.sjz (te e) (S (cend s (S b)))) (papp (tr s (S b)) (one (notary.sjmp b))) h)))))
+                        (ihg V2 i2 o2 h)))
+                    (exec s g (ws V i o going))
+                    (notary.nrun (cst s g (ws V i o going)) P (notary.ss V (S b) i o false))
+                    (ihs g (S b) P V i o
+                      (sim_at_app_l P (S b) (tr s (S b)) (one (notary.sjmp b))
+                        (sim_at_tl P b (notary.sjz (te e) (S (cend s (S b)))) (papp (tr s (S b)) (one (notary.sjmp b))) h)))))
+                (zero e V))))
+          f))
+      c)))
+; ============================================================================
+;  codicil/parts/2_sat.af ── Codicil の証明 satisfaction の組み立て
+;
+;  翻訳の正しさ(SIM)と置き終わり位置(CEND)を仮定として受け取り、Notary の証明
+;  notary.satisfaction を引用して、Codicil → RISC の正準命題 Sat を作る。
+;
+;    steps n p 入力  = notary.steps (sat_m n p 入力) (tr p O) 入力
+;    sat_m n p 入力  = cst p n (winit 入力) + 余り歩(続行中: 末尾の暗黙の停止 1 歩 + n、stop: n、fuel 切れ: 0)
+;
+;  観測: Notary を cst 歩走らせた状態は SIM により Codicil の結果と対応する。続行中なら文番号は
+;        プログラムの末尾(範囲外 = shalt)なので 1 歩で止まり、止まった状態は何歩走らせても変わらない。
+;  進行: n ≤ sat_m(sat_prog)と、Notary の証明の進行 sat_m ≤ notary.steps をつなぐ。
+; ============================================================================
+
+; ============================================================================
+;  ⑦-1 道具: 余り歩、大小関係の補題
+; ============================================================================
+; 終わり方ごとの余り歩
+(def sat_pad (-> Nat (-> Fl Nat))
+  (lambda ((f Nat) (w Fl)) (Fl_rec (lambda (_ Fl) Nat) (S f) f O w)))
+
+; Notary の歩数
+(def sat_m (-> Nat (-> Cm (-> List Nat)))
+  (lambda ((n Nat) (p Cm) (inp List))
+    (plus (cst p n (winit inp)) (sat_pad n (wF (exec p n (winit inp)))))))
+
+(def steps (-> Nat (-> Cm (-> List Nat)))
+  (lambda ((n Nat) (p Cm) (inp List)) (notary.steps (sat_m n p inp) (tr p O) inp)))
+
+; 文 c を fuel f で実行したときの歩数(コスト + 余り歩)
+(def sat_G (-> Cm (-> Nat (-> WS Nat)))
+  (lambda ((c Cm) (f Nat) (x WS)) (plus (cst c f x) (sat_pad f (wF (exec c f x))))))
+
+; a ≤ b ≤ c
+(def sat_leb_trans
+  (forall (a Nat) (forall (b Nat) (forall (c Nat)
+    (-> (Eq Bool (leb a b) true) (-> (Eq Bool (leb b c) true) (Eq Bool (leb a c) true))))))
+  (lambda (a Nat)
+    (Nat_rec
+      (lambda (a Nat) (forall (b Nat) (forall (c Nat)
+        (-> (Eq Bool (leb a b) true) (-> (Eq Bool (leb b c) true) (Eq Bool (leb a c) true))))))
+      (lambda ((b Nat) (c Nat) (h1 (Eq Bool (leb O b) true)) (h2 (Eq Bool (leb b c) true))) (refl Bool true))
+      (lambda ((k Nat) (ih (forall (b Nat) (forall (c Nat)
+                (-> (Eq Bool (leb k b) true) (-> (Eq Bool (leb b c) true) (Eq Bool (leb k c) true)))))))
+        (lambda (b Nat)
+          (Nat_rec
+            (lambda (b Nat) (forall (c Nat)
+              (-> (Eq Bool (leb (S k) b) true) (-> (Eq Bool (leb b c) true) (Eq Bool (leb (S k) c) true)))))
+            (lambda ((c Nat) (h1 (Eq Bool (leb (S k) O) true)) (h2 (Eq Bool (leb O c) true)))
+              (absurdB (Eq Bool (leb (S k) c) true) (eq_sym Bool false true h1)))
+            (lambda ((j Nat) (_ (forall (c Nat)
+                       (-> (Eq Bool (leb (S k) j) true) (-> (Eq Bool (leb j c) true) (Eq Bool (leb (S k) c) true))))))
+              (lambda (c Nat)
+                (Nat_rec
+                  (lambda (c Nat)
+                    (-> (Eq Bool (leb (S k) (S j)) true) (-> (Eq Bool (leb (S j) c) true) (Eq Bool (leb (S k) c) true))))
+                  (lambda ((h1 (Eq Bool (leb k j) true)) (h2 (Eq Bool (leb (S j) O) true)))
+                    (absurdB (Eq Bool (leb (S k) O) true) (eq_sym Bool false true h2)))
+                  (lambda ((l Nat) (_ (-> (Eq Bool (leb (S k) (S j)) true) (-> (Eq Bool (leb (S j) l) true) (Eq Bool (leb (S k) l) true)))))
+                    (lambda ((h1 (Eq Bool (leb k j) true)) (h2 (Eq Bool (leb j l) true))) (ih j l h1 h2)))
+                  c)))
+            b)))
+      a)))
+
+; 右辺の書き換え
+(def sat_leb_rw
+  (forall (m Nat) (forall (a Nat) (forall (b Nat)
+    (-> (Eq Nat a b) (-> (Eq Bool (leb m a) true) (Eq Bool (leb m b) true))))))
+  (lambda ((m Nat) (a Nat) (b Nat) (e (Eq Nat a b)) (h (Eq Bool (leb m a) true)))
+    (J Nat a (lambda ((z Nat) (_ (Eq Nat a z))) (Eq Bool (leb m z) true)) h b e)))
+
+; f ≤ f + 2
+(def sat_leb_SS (forall (f Nat) (Eq Bool (leb f (S (S f))) true))
+  (lambda (f Nat) (leb_S_r f (S f) (leb_S_r f f (leb_n_n f)))))
+
+; f ≤ b + q ならば f ≤ (a + b) + q
+(def sat_mono_l
+  (forall (f Nat) (forall (a Nat) (forall (b Nat) (forall (q Nat)
+    (-> (Eq Bool (leb f (plus b q)) true) (Eq Bool (leb f (plus (plus a b) q)) true))))))
+  (lambda ((f Nat) (a Nat) (b Nat) (q Nat) (h (Eq Bool (leb f (plus b q)) true)))
+    (sat_leb_rw f (plus a (plus b q)) (plus (plus a b) q)
+      (eq_sym Nat (plus (plus a b) q) (plus a (plus b q)) (plus_assoc a b q))
+      (leb_plus_l a f (plus b q) h))))
+
+; f ≤ a + q ならば f ≤ (a + r) + q
+(def sat_mono_r
+  (forall (f Nat) (forall (a Nat) (forall (r Nat) (forall (q Nat)
+    (-> (Eq Bool (leb f (plus a q)) true) (Eq Bool (leb f (plus (plus a r) q)) true))))))
+  (lambda ((f Nat) (a Nat) (r Nat) (q Nat) (h (Eq Bool (leb f (plus a q)) true)))
+    (sat_leb_rw f (plus r (plus a q)) (plus (plus a r) q)
+      (trans Nat (plus r (plus a q)) (plus a (plus r q)) (plus (plus a r) q)
+        (plus_swap r a q)
+        (eq_sym Nat (plus (plus a r) q) (plus a (plus r q)) (plus_assoc a r q)))
+      (leb_plus_l r f (plus a q) h))))
+
+; 余り歩は fuel について単調
+(def sat_padS
+  (forall (g Nat) (forall (A Nat) (forall (w Fl)
+    (-> (Eq Bool (leb g (plus A (sat_pad g w))) true) (Eq Bool (leb g (plus A (sat_pad (S g) w))) true)))))
+  (lambda ((g Nat) (A Nat) (w Fl))
+    (Fl_rec
+      (lambda (w Fl) (-> (Eq Bool (leb g (plus A (sat_pad g w))) true) (Eq Bool (leb g (plus A (sat_pad (S g) w))) true)))
+      (lambda (h (Eq Bool (leb g (plus A (S g))) true))
+        (sat_leb_trans g (plus A (S g)) (plus A (S (S g))) h
+          (leb_plus A A (S g) (S (S g)) (leb_n_n A) (leb_S_r (S g) (S g) (leb_n_n (S g))))))
+      (lambda (h (Eq Bool (leb g (plus A g)) true))
+        (sat_leb_trans g (plus A g) (plus A (S g)) h
+          (leb_plus A A g (S g) (leb_n_n A) (leb_S_r g g (leb_n_n g)))))
+      (lambda (h (Eq Bool (leb g (plus A O)) true)) h)
+      w)))
+
+; 状態の旗が続行中なら、旗についての性質は going の場合に帰着する
+(def sat_fl_going
+  (forall (Q (-> Fl Bool)) (forall (x WS)
+    (-> (Eq Fl (wF x) going) (-> (Eq Bool (Q going) true) (Eq Bool (Q (wF x)) true)))))
+  (lambda ((Q (-> Fl Bool)) (x WS) (hx (Eq Fl (wF x) going)) (h (Eq Bool (Q going) true)))
+    (J Fl going (lambda ((w Fl) (_ (Eq Fl going w))) (Eq Bool (Q w) true)) h (wF x) (eq_sym Fl (wF x) going hx))))
+
+; ============================================================================
+;  ⑦-2 進行: f ≤ sat_G c f x(x は続行中)
+; ============================================================================
+; 逐次: s の結果 y を ws V i o w に分解し(andThen は WS_rec で止まる)、旗 w で場合分け。続行中なら t の帰納法の仮定、そうでなければ s の仮定
+(def sat_seq
+  (forall (f Nat) (forall (a Nat) (forall (y WS) (forall (ct (-> WS Nat)) (forall (et (-> WS WS))
+    (-> (forall (z WS) (-> (Eq Fl (wF z) going) (Eq Bool (leb f (plus (ct z) (sat_pad f (wF (et z))))) true)))
+      (-> (Eq Bool (leb f (plus a (sat_pad f (wF y)))) true)
+        (Eq Bool (leb f (plus (plus a (Fl_rec (lambda (_ Fl) Nat) (ct y) O O (wF y)))
+                              (sat_pad f (wF (andThen y et)))))
+                 true))))))))
+  (lambda ((f Nat) (a Nat) (y WS) (ct (-> WS Nat)) (et (-> WS WS))
+           (ht (forall (z WS) (-> (Eq Fl (wF z) going) (Eq Bool (leb f (plus (ct z) (sat_pad f (wF (et z))))) true))))
+           (hs (Eq Bool (leb f (plus a (sat_pad f (wF y)))) true)))
+    (WS_rec
+      (lambda (y WS)
+        (-> (Eq Bool (leb f (plus a (sat_pad f (wF y)))) true)
+          (Eq Bool (leb f (plus (plus a (Fl_rec (lambda (_ Fl) Nat) (ct y) O O (wF y)))
+                                (sat_pad f (wF (andThen y et)))))
+                   true)))
+      (lambda ((V (-> Nat Nat)) (i List) (o List) (w Fl))
+        (Fl_rec
+          (lambda (w Fl)
+            (-> (Eq Bool (leb f (plus a (sat_pad f w))) true)
+              (Eq Bool (leb f (plus (plus a (Fl_rec (lambda (_ Fl) Nat) (ct (ws V i o w)) O O w))
+                                    (sat_pad f (wF (andThen (ws V i o w) et)))))
+                       true)))
+          (lambda (h (Eq Bool (leb f (plus a (sat_pad f going))) true))
+            (sat_mono_l f a (ct (ws V i o going)) (sat_pad f (wF (et (ws V i o going))))
+              (ht (ws V i o going) (refl Fl going))))
+          (lambda (h (Eq Bool (leb f (plus a (sat_pad f stopped))) true)) (sat_mono_r f a O (sat_pad f stopped) h))
+          (lambda (h (Eq Bool (leb f (plus a (sat_pad f tired))) true)) (sat_mono_r f a O (sat_pad f tired) h))
+          w))
+      y hs)))
+
+; 繰り返しの 1 周(fuel S g): 本体の結果 y が続行中なら残りの繰り返し(fuel g)の仮定、そうでなければ本体の仮定
+(def sat_wbody
+  (forall (g Nat) (forall (a Nat) (forall (y WS) (forall (L (-> WS Nat)) (forall (L2 (-> WS WS))
+    (-> (forall (z WS) (-> (Eq Fl (wF z) going) (Eq Bool (leb g (plus (L z) (sat_pad g (wF (L2 z))))) true)))
+      (-> (Eq Bool (leb g (plus a (sat_pad g (wF y)))) true)
+        (Eq Bool (leb (S g) (plus (S (plus a (Fl_rec (lambda (_ Fl) Nat) (S (L y)) O O (wF y))))
+                                  (sat_pad (S g) (wF (andThen y L2)))))
+                 true))))))))
+  (lambda ((g Nat) (a Nat) (y WS) (L (-> WS Nat)) (L2 (-> WS WS))
+           (hl (forall (z WS) (-> (Eq Fl (wF z) going) (Eq Bool (leb g (plus (L z) (sat_pad g (wF (L2 z))))) true))))
+           (hb (Eq Bool (leb g (plus a (sat_pad g (wF y)))) true)))
+    (WS_rec
+      (lambda (y WS)
+        (-> (Eq Bool (leb g (plus a (sat_pad g (wF y)))) true)
+          (Eq Bool (leb g (plus (plus a (Fl_rec (lambda (_ Fl) Nat) (S (L y)) O O (wF y)))
+                                (sat_pad (S g) (wF (andThen y L2)))))
+                   true)))
+      (lambda ((V (-> Nat Nat)) (i List) (o List) (w Fl))
+        (Fl_rec
+          (lambda (w Fl)
+            (-> (Eq Bool (leb g (plus a (sat_pad g w))) true)
+              (Eq Bool (leb g (plus (plus a (Fl_rec (lambda (_ Fl) Nat) (S (L (ws V i o w))) O O w))
+                                    (sat_pad (S g) (wF (andThen (ws V i o w) L2)))))
+                       true)))
+          (lambda (h (Eq Bool (leb g (plus a (sat_pad g going))) true))
+            (sat_mono_l g a (S (L (ws V i o going))) (sat_pad (S g) (wF (L2 (ws V i o going))))
+              (leb_S_r g (plus (L (ws V i o going)) (sat_pad (S g) (wF (L2 (ws V i o going)))))
+                (sat_padS g (L (ws V i o going)) (wF (L2 (ws V i o going)))
+                  (hl (ws V i o going) (refl Fl going))))))
+          (lambda (h (Eq Bool (leb g (plus a (sat_pad g stopped))) true))
+            (sat_mono_r g a O (sat_pad (S g) stopped) (sat_padS g a stopped h)))
+          (lambda (h (Eq Bool (leb g (plus a (sat_pad g tired))) true))
+            (sat_mono_r g a O (sat_pad (S g) tired) (sat_padS g a tired h)))
+          w))
+      y hb)))
+
+; 文についての帰納法。while は内側で fuel についての帰納法
+(def sat_prog
+  (forall (c Cm) (forall (f Nat) (forall (x WS)
+    (-> (Eq Fl (wF x) going) (Eq Bool (leb f (sat_G c f x)) true)))))
+  (lambda (c Cm)
+    (Cm_rec
+      (lambda (c Cm) (forall (f Nat) (forall (x WS)
+        (-> (Eq Fl (wF x) going) (Eq Bool (leb f (sat_G c f x)) true)))))
+      (lambda ((v Nat) (e Ex) (f Nat) (x WS) (hx (Eq Fl (wF x) going))) (sat_leb_SS f))
+      (lambda ((a Ex) (e Ex) (f Nat) (x WS) (hx (Eq Fl (wF x) going))) (sat_leb_SS f))
+      (lambda ((v Nat) (f Nat) (x WS) (hx (Eq Fl (wF x) going))) (sat_leb_SS f))
+      (lambda ((e Ex) (f Nat) (x WS) (hx (Eq Fl (wF x) going))) (sat_leb_SS f))
+      (lambda ((f Nat) (x WS) (hx (Eq Fl (wF x) going))) (leb_S_r f f (leb_n_n f)))
+      (lambda ((f Nat) (x WS) (hx (Eq Fl (wF x) going)))
+        (sat_fl_going (lambda (w Fl) (leb f (sat_pad f w))) x hx (leb_S_r f f (leb_n_n f))))
+      ; seq
+      (lambda ((s Cm) (t Cm)
+               (ihs (forall (f Nat) (forall (x WS) (-> (Eq Fl (wF x) going) (Eq Bool (leb f (sat_G s f x)) true)))))
+               (iht (forall (f Nat) (forall (x WS) (-> (Eq Fl (wF x) going) (Eq Bool (leb f (sat_G t f x)) true))))))
+        (lambda ((f Nat) (x WS) (hx (Eq Fl (wF x) going)))
+          (sat_seq f (cst s f x) (exec s f x) (cst t f) (exec t f)
+            (lambda ((z WS) (hz (Eq Fl (wF z) going))) (iht f z hz))
+            (ihs f x hx))))
+      ; when
+      (lambda ((e Ex) (s Cm) (t Cm)
+               (ihs (forall (f Nat) (forall (x WS) (-> (Eq Fl (wF x) going) (Eq Bool (leb f (sat_G s f x)) true)))))
+               (iht (forall (f Nat) (forall (x WS) (-> (Eq Fl (wF x) going) (Eq Bool (leb f (sat_G t f x)) true))))))
+        (lambda ((f Nat) (x WS) (hx (Eq Fl (wF x) going)))
+          (Bool_rec
+            (lambda (z Bool)
+              (Eq Bool (leb f (plus (S (Bool_rec (lambda (_ Bool) Nat)
+                                         (cst t f x)
+                                         (plus (cst s f x) (Fl_rec (lambda (_ Fl) Nat) (S O) O O (wF (exec s f x))))
+                                         z))
+                                    (sat_pad f (wF (Bool_rec (lambda (_ Bool) WS) (exec t f x) (exec s f x) z)))))
+                       true))
+            (leb_S_r f (plus (cst t f x) (sat_pad f (wF (exec t f x)))) (iht f x hx))
+            (leb_S_r f (plus (plus (cst s f x) (Fl_rec (lambda (_ Fl) Nat) (S O) O O (wF (exec s f x))))
+                             (sat_pad f (wF (exec s f x))))
+              (sat_mono_r f (cst s f x) (Fl_rec (lambda (_ Fl) Nat) (S O) O O (wF (exec s f x)))
+                (sat_pad f (wF (exec s f x))) (ihs f x hx)))
+            (zero e (wV x)))))
+      ; while
+      (lambda ((e Ex) (s Cm)
+               (ihs (forall (f Nat) (forall (x WS) (-> (Eq Fl (wF x) going) (Eq Bool (leb f (sat_G s f x)) true))))))
+        (lambda (f Nat)
+          (Nat_rec
+            (lambda (f Nat) (forall (x WS)
+              (-> (Eq Fl (wF x) going) (Eq Bool (leb f (sat_G (while e s) f x)) true))))
+            (lambda ((x WS) (hx (Eq Fl (wF x) going))) (refl Bool true))
+            (lambda ((g Nat)
+                     (ihw (forall (x WS) (-> (Eq Fl (wF x) going) (Eq Bool (leb g (sat_G (while e s) g x)) true)))))
+              (lambda ((x WS) (hx (Eq Fl (wF x) going)))
+                (Bool_rec
+                  (lambda (z Bool)
+                    (Eq Bool (leb (S g)
+                               (plus (S (Bool_rec (lambda (_ Bool) Nat)
+                                          O
+                                          (plus (cst s g x)
+                                                (Fl_rec (lambda (_ Fl) Nat) (S (cst (while e s) g (exec s g x))) O O
+                                                  (wF (exec s g x))))
+                                          z))
+                                     (sat_pad (S g) (wF (Bool_rec (lambda (_ Bool) WS)
+                                                          x
+                                                          (andThen (exec s g x) (exec (while e s) g))
+                                                          z)))))
+                             true))
+                  (sat_fl_going (lambda (w Fl) (leb g (sat_pad (S g) w))) x hx (sat_leb_SS g))
+                  (sat_wbody g (cst s g x) (exec s g x) (cst (while e s) g) (exec (while e s) g) ihw (ihs g x hx))
+                  (zero e (wV x)))))
+            f)))
+      c)))
+
+; ============================================================================
+;  ⑦-3 観測: 末尾の停止と、止まった状態の不動
+; ============================================================================
+; 末尾の文番号は範囲外 = shalt
+(def sat_fetch_end (forall (P notary.Pg) (Eq notary.St (notary.sfetch P (plen P)) notary.shalt))
+  (lambda (P notary.Pg)
+    (notary.Pg_rec (lambda (P notary.Pg) (Eq notary.St (notary.sfetch P (plen P)) notary.shalt))
+      (refl notary.St notary.shalt)
+      (lambda ((s notary.St) (r notary.Pg) (ih (Eq notary.St (notary.sfetch r (plen r)) notary.shalt))) ih)
+      P)))
+
+; 止まった状態は何歩走らせても変わらない
+(def sat_halted
+  (forall (k Nat) (forall (P notary.Pg) (forall (V (-> Nat Nat)) (forall (pc Nat) (forall (i List) (forall (o List)
+    (Eq notary.SS (notary.nrun k P (notary.ss V pc i o true)) (notary.ss V pc i o true))))))))
+  (lambda (k Nat)
+    (Nat_rec
+      (lambda (k Nat) (forall (P notary.Pg) (forall (V (-> Nat Nat)) (forall (pc Nat) (forall (i List) (forall (o List)
+        (Eq notary.SS (notary.nrun k P (notary.ss V pc i o true)) (notary.ss V pc i o true))))))))
+      (lambda ((P notary.Pg) (V (-> Nat Nat)) (pc Nat) (i List) (o List)) (refl notary.SS (notary.ss V pc i o true)))
+      (lambda ((j Nat) (ih (forall (P notary.Pg) (forall (V (-> Nat Nat)) (forall (pc Nat) (forall (i List) (forall (o List)
+                  (Eq notary.SS (notary.nrun j P (notary.ss V pc i o true)) (notary.ss V pc i o true)))))))))
+        ih)
+      k)))
+
+; shalt の位置にいる状態は、1 歩で止まり、以後そのまま
+(def sat_end_run
+  (forall (P notary.Pg) (forall (E Nat) (forall (n Nat) (forall (V (-> Nat Nat)) (forall (i List) (forall (o List)
+    (-> (Eq notary.St (notary.sfetch P E) notary.shalt)
+      (Eq Obs (notary.sobs (notary.nrun (S n) P (notary.ss V E i o false))) (obs o true)))))))))
+  (lambda ((P notary.Pg) (E Nat) (n Nat) (V (-> Nat Nat)) (i List) (o List)
+           (h (Eq notary.St (notary.sfetch P E) notary.shalt)))
+    (trans Obs
+      (notary.sobs (notary.nrun n P (notary.sexec1 V E i o (notary.sfetch P E))))
+      (notary.sobs (notary.nrun n P (notary.sexec1 V E i o notary.shalt)))
+      (obs o true)
+      (cong notary.St Obs (lambda (st notary.St) (notary.sobs (notary.nrun n P (notary.sexec1 V E i o st))))
+        (notary.sfetch P E) notary.shalt h)
+      (cong notary.SS Obs notary.sobs
+        (notary.nrun n P (notary.ss V E i o true)) (notary.ss V E i o true)
+        (sat_halted n P V E i o)))))
+
+; SIM の対応 X ~ Y から、余り歩を走らせた観測 = Codicil の観測
+(def sat_fin
+  (forall (P notary.Pg) (forall (E Nat) (forall (n Nat) (forall (X notary.SS) (forall (Y WS)
+    (-> (Eq notary.St (notary.sfetch P E) notary.shalt)
+      (-> (Ok E X Y)
+        (Eq Obs (notary.sobs (notary.nrun (sat_pad n (wF Y)) P X)) (wobs Y)))))))))
+  (lambda ((P notary.Pg) (E Nat) (n Nat) (X notary.SS) (Y WS)
+           (hE (Eq notary.St (notary.sfetch P E) notary.shalt)))
+    (WS_rec
+      (lambda (Y WS) (-> (Ok E X Y) (Eq Obs (notary.sobs (notary.nrun (sat_pad n (wF Y)) P X)) (wobs Y))))
+      (lambda ((V (-> Nat Nat)) (i List) (o List) (fl Fl))
+        (Fl_rec
+          (lambda (fl Fl)
+            (-> (Ok E X (ws V i o fl))
+              (Eq Obs (notary.sobs (notary.nrun (sat_pad n fl) P X)) (wobs (ws V i o fl)))))
+          ; 続行中: X は末尾にいる
+          (lambda (h (Eq notary.SS X (notary.ss V E i o false)))
+            (J notary.SS (notary.ss V E i o false)
+              (lambda ((X1 notary.SS) (_ (Eq notary.SS (notary.ss V E i o false) X1)))
+                (Eq Obs (notary.sobs (notary.nrun (S n) P X1)) (obs o true)))
+              (sat_end_run P E n V i o hE)
+              X (eq_sym notary.SS X (notary.ss V E i o false) h)))
+          ; stop: X は止まっている
+          (lambda (h (Eq notary.SS X (notary.ss (nV X) (npc X) (nI X) o true)))
+            (J notary.SS (notary.ss (nV X) (npc X) (nI X) o true)
+              (lambda ((X1 notary.SS) (_ (Eq notary.SS (notary.ss (nV X) (npc X) (nI X) o true) X1)))
+                (Eq Obs (notary.sobs (notary.nrun n P X1)) (obs o true)))
+              (cong notary.SS Obs notary.sobs
+                (notary.nrun n P (notary.ss (nV X) (npc X) (nI X) o true))
+                (notary.ss (nV X) (npc X) (nI X) o true)
+                (sat_halted n P (nV X) (npc X) (nI X) o))
+              X (eq_sym notary.SS X (notary.ss (nV X) (npc X) (nI X) o true) h)))
+          ; fuel 切れ: 余り歩 0
+          (lambda (h (Eq notary.SS X (notary.ss (nV X) (npc X) (nI X) o false)))
+            (cong notary.SS Obs notary.sobs X (notary.ss (nV X) (npc X) (nI X) o false) h))
+          fl))
+      Y)))
+
+; 翻訳はプログラム全体として文番号 0 に置かれている
+(def sat_at0 (forall (P notary.Pg) (at P O P))
+  (lambda ((P notary.Pg) (i Nat) (hi (Eq Bool (lt i (plen P)) true)))
+    (cong Nat notary.St (notary.sfetch P) (plus i O) i (plus_n_O i))))
+
+; Notary を sat_m 歩走らせた観測 = Codicil の観測
+(def sat_obs
+  (-> SIM (-> CEND (forall (n Nat) (forall (p Cm) (forall (inp List)
+    (Eq Obs (notary.spec (sat_m n p inp) (tr p O) inp) (spec n p inp)))))))
+  (lambda ((sim SIM) (ce CEND) (n Nat) (p Cm) (inp List))
+    (trans Obs
+      (notary.sobs (notary.nrun (plus (cst p n (winit inp)) (sat_pad n (wF (exec p n (winit inp))))) (tr p O) (notary.sinit inp)))
+      (notary.sobs (notary.nrun (sat_pad n (wF (exec p n (winit inp)))) (tr p O)
+                     (notary.nrun (cst p n (winit inp)) (tr p O) (notary.sinit inp))))
+      (wobs (exec p n (winit inp)))
+      (cong notary.SS Obs notary.sobs
+        (notary.nrun (plus (cst p n (winit inp)) (sat_pad n (wF (exec p n (winit inp))))) (tr p O) (notary.sinit inp))
+        (notary.nrun (sat_pad n (wF (exec p n (winit inp)))) (tr p O)
+          (notary.nrun (cst p n (winit inp)) (tr p O) (notary.sinit inp)))
+        (notary.nrun_add (cst p n (winit inp)) (sat_pad n (wF (exec p n (winit inp)))) (tr p O) (notary.sinit inp)))
+      (sat_fin (tr p O) (cend p O) n
+        (notary.nrun (cst p n (winit inp)) (tr p O) (notary.sinit inp))
+        (exec p n (winit inp))
+        ; 置き終わりの文番号 cend p O = plen (tr p O) は範囲外
+        (trans notary.St (notary.sfetch (tr p O) (cend p O)) (notary.sfetch (tr p O) (plen (tr p O))) notary.shalt
+          (cong Nat notary.St (notary.sfetch (tr p O)) (cend p O) (plen (tr p O))
+            (trans Nat (cend p O) (plus (plen (tr p O)) O) (plen (tr p O)) (ce p O) (plus_n_O (plen (tr p O)))))
+          (sat_fetch_end (tr p O)))
+        (sim p n O (tr p O) (lambda (_ Nat) O) inp nil (sat_at0 (tr p O)))))))
+
+; ============================================================================
+;  ⑦-4 証明の組み立て: Notary の証明から観測と進行を取り出してつなぐ
+; ============================================================================
+(def sat_cprog (-> Cert Bool) (lambda (c Cert) (Cert_rec (lambda (_ Cert) Bool) (lambda ((o Obs) (b Bool)) b) c)))
+
+(def sat_from_sim (-> SIM (-> CEND (Sat Cm compiler spec steps)))
+  (lambda ((sim SIM) (ce CEND) (n Nat) (p Cm) (inp List))
+    (trans Cert
+      (cert (robs (run (steps n p inp) (compiler p) (rinit_in inp))) (leb n (steps n p inp)))
+      (cert (spec n p inp) (leb n (steps n p inp)))
+      (cert (spec n p inp) true)
+      ; 観測: RISC = Notary(notary.satisfaction)= Codicil(sat_obs)
+      (cong Obs Cert (lambda (z Obs) (cert z (leb n (steps n p inp))))
+        (robs (run (steps n p inp) (compiler p) (rinit_in inp)))
+        (spec n p inp)
+        (trans Obs
+          (robs (run (steps n p inp) (compiler p) (rinit_in inp)))
+          (notary.spec (sat_m n p inp) (tr p O) inp)
+          (spec n p inp)
+          (cong Cert Obs cert_obs
+            (cert (robs (run (steps n p inp) (compiler p) (rinit_in inp))) (leb (sat_m n p inp) (steps n p inp)))
+            (cert (notary.spec (sat_m n p inp) (tr p O) inp) true)
+            (notary.satisfaction (sat_m n p inp) (tr p O) inp))
+          (sat_obs sim ce n p inp)))
+      ; 進行: n ≤ sat_m ≤ notary.steps
+      (cong Bool Cert (lambda (z Bool) (cert (spec n p inp) z)) (leb n (steps n p inp)) true
+        (sat_leb_trans n (sat_m n p inp) (steps n p inp)
+          (sat_prog p n (winit inp) (refl Fl going))
+          (cong Cert Bool sat_cprog
+            (cert (robs (run (steps n p inp) (compiler p) (rinit_in inp))) (leb (sat_m n p inp) (steps n p inp)))
+            (cert (notary.spec (sat_m n p inp) (tr p O) inp) true)
+            (notary.satisfaction (sat_m n p inp) (tr p O) inp)))))))
+
+; ============================================================================
+;  ⑦ 証明: satisfaction ── 翻訳の正しさ(sim)と Notary の証明をつなぐ
+; ============================================================================
+(def satisfaction (Sat Cm compiler spec steps) (sat_from_sim sim cend_len))
+
+; ============================================================================
+;  ⑨ 完全性: Minsky 機械の埋め込み(embed)と証明 complete
+;
+;  cfuel p n = n。while の 1 周 = Minsky 1 歩なので、fuel はそのまま歩数。
+;
+;  対応(cpl_Snap): Codicil の状態からは 変数 0,1,2・出力・状態、Minsky の状態からは
+;  A, B, pc, 出力、停止(true ↦ stopped、false ↦ going)を取り出して等しいとする。
+;  変数 3(振り分け用)は見ない。関数(変数表)の等しさは使わず、get で点ごとに扱う。
+;
+;    cpl_minstr  命令 1 つの模倣(Minsky の cexec と同じ snapshot)
+;    cpl_disp    振り分けの連鎖: 変数 3 = j なら cfetch q j の命令を実行したのと同じ
+;    cpl_step    while の本体 1 回 = cstep 1 回
+;    cpl_case    本体の後の状態で場合分け(続行 / 停止 / fuel 切れはありえない)
+;    cpl_go      n についての帰納法
+; ============================================================================
+
+; 観測の対応: A, B, pc, 出力、状態
+(inductive cpl_Snap 0 (cpl_sn (a Nat) (b Nat) (c Nat) (o List) (f Fl)))
+(def cpl_snA (-> cpl_Snap Nat)  (lambda (x cpl_Snap) (cpl_Snap_rec (lambda (_ cpl_Snap) Nat)  (lambda ((a Nat) (b Nat) (c Nat) (o List) (f Fl)) a) x)))
+(def cpl_snB (-> cpl_Snap Nat)  (lambda (x cpl_Snap) (cpl_Snap_rec (lambda (_ cpl_Snap) Nat)  (lambda ((a Nat) (b Nat) (c Nat) (o List) (f Fl)) b) x)))
+(def cpl_snP (-> cpl_Snap Nat)  (lambda (x cpl_Snap) (cpl_Snap_rec (lambda (_ cpl_Snap) Nat)  (lambda ((a Nat) (b Nat) (c Nat) (o List) (f Fl)) c) x)))
+(def cpl_snO (-> cpl_Snap List) (lambda (x cpl_Snap) (cpl_Snap_rec (lambda (_ cpl_Snap) List) (lambda ((a Nat) (b Nat) (c Nat) (o List) (f Fl)) o) x)))
+(def cpl_snF (-> cpl_Snap Fl)   (lambda (x cpl_Snap) (cpl_Snap_rec (lambda (_ cpl_Snap) Fl)   (lambda ((a Nat) (b Nat) (c Nat) (o List) (f Fl)) f) x)))
+
+(def cpl_snW (-> WS cpl_Snap)
+  (lambda (x WS) (WS_rec (lambda (_ WS) cpl_Snap)
+    (lambda ((V (-> Nat Nat)) (i List) (o List) (f Fl)) (cpl_sn (get V 0) (get V 1) (get V 2) o f)) x)))
+(def cpl_snM (-> CS cpl_Snap)
+  (lambda (s CS) (CS_rec (lambda (_ CS) cpl_Snap)
+    (lambda ((a Nat) (b Nat) (cp Nat) (co List) (h Bool)) (cpl_sn a b cp co (Bool_rec (lambda (_ Bool) Fl) stopped going h))) s)))
+
+(def cpl_sncong
+  (forall (a Nat) (forall (a2 Nat) (forall (b Nat) (forall (b2 Nat) (forall (c Nat) (forall (c2 Nat)
+  (forall (o List) (forall (o2 List) (forall (f Fl)
+    (-> (Eq Nat a a2) (-> (Eq Nat b b2) (-> (Eq Nat c c2) (-> (Eq List o o2)
+      (Eq cpl_Snap (cpl_sn a b c o f) (cpl_sn a2 b2 c2 o2 f)))))))))))))))
+  (lambda ((a Nat) (a2 Nat) (b Nat) (b2 Nat) (c Nat) (c2 Nat) (o List) (o2 List) (f Fl)
+           (ea (Eq Nat a a2)) (eb (Eq Nat b b2)) (ec (Eq Nat c c2)) (eo (Eq List o o2)))
+    (trans cpl_Snap (cpl_sn a b c o f) (cpl_sn a2 b c o f) (cpl_sn a2 b2 c2 o2 f)
+      (cong Nat cpl_Snap (lambda (z Nat) (cpl_sn z b c o f)) a a2 ea)
+      (trans cpl_Snap (cpl_sn a2 b c o f) (cpl_sn a2 b2 c o f) (cpl_sn a2 b2 c2 o2 f)
+        (cong Nat cpl_Snap (lambda (z Nat) (cpl_sn a2 z c o f)) b b2 eb)
+        (trans cpl_Snap (cpl_sn a2 b2 c o f) (cpl_sn a2 b2 c2 o f) (cpl_sn a2 b2 c2 o2 f)
+          (cong Nat cpl_Snap (lambda (z Nat) (cpl_sn a2 b2 z o f)) c c2 ec)
+          (cong List cpl_Snap (lambda (z List) (cpl_sn a2 b2 c2 z f)) o o2 eo))))))
+
+; x = y ならば x + 1 = S y
+(def cpl_S1 (forall (x Nat) (forall (y Nat) (-> (Eq Nat x y) (Eq Nat (plus x 1) (S y)))))
+  (lambda ((x Nat) (y Nat) (e (Eq Nat x y)))
+    (trans Nat (plus x 1) (S x) (S y) (plus_1r x) (cong Nat Nat (lambda (z Nat) (S z)) x y e))))
+
+; ============================================================================
+;  命令 1 つの模倣: minstr c の実行と cexec の snapshot が一致する
+;  cdec は判定の変数(get V r)を値 a / b に書き換えてから、a / b で場合分けする
+; ============================================================================
+(def cpl_minstr
+  (forall (g Nat) (forall (V (-> Nat Nat)) (forall (i List) (forall (o List) (forall (a Nat) (forall (b Nat) (forall (cp Nat)
+  (-> (Eq Nat (get V 0) a) (-> (Eq Nat (get V 1) b) (-> (Eq Nat (get V 2) cp)
+  (forall (c CI)
+    (Eq cpl_Snap (cpl_snW (exec (minstr c) g (ws V i o going))) (cpl_snM (cexec a b cp o c))))))))))))))
+  (lambda ((g Nat) (V (-> Nat Nat)) (i List) (o List) (a Nat) (b Nat) (cp Nat)
+           (hA (Eq Nat (get V 0) a)) (hB (Eq Nat (get V 1) b)) (hC (Eq Nat (get V 2) cp)) (c CI))
+    (CI_rec
+      (lambda (c CI) (Eq cpl_Snap (cpl_snW (exec (minstr c) g (ws V i o going))) (cpl_snM (cexec a b cp o c))))
+      ; cinc
+      (lambda (r Bool)
+        (Bool_rec
+          (lambda (r Bool) (Eq cpl_Snap (cpl_snW (exec (minstr (cinc r)) g (ws V i o going))) (cpl_snM (cexec a b cp o (cinc r)))))
+          (cpl_sncong (plus (get V 0) 1) (S a) (get V 1) b (plus (get V 2) 1) (S cp) o o going
+            (cpl_S1 (get V 0) a hA) hB (cpl_S1 (get V 2) cp hC) (refl List o))
+          (cpl_sncong (get V 0) a (plus (get V 1) 1) (S b) (plus (get V 2) 1) (S cp) o o going
+            hA (cpl_S1 (get V 1) b hB) (cpl_S1 (get V 2) cp hC) (refl List o))
+          r))
+      ; cdec
+      (lambda ((r Bool) (l Nat))
+        (Bool_rec
+          (lambda (r Bool) (Eq cpl_Snap (cpl_snW (exec (minstr (cdec r l)) g (ws V i o going))) (cpl_snM (cexec a b cp o (cdec r l)))))
+          ; カウンタ A
+          (Nat_rec
+            (lambda (a Nat) (-> (Eq Nat (get V 0) a)
+              (Eq cpl_Snap (cpl_snW (exec (minstr (cdec true l)) g (ws V i o going))) (cpl_snM (cexec a b cp o (cdec true l))))))
+            (lambda (h0 (Eq Nat (get V 0) 0))
+              (trans cpl_Snap
+                (cpl_snW (exec (minstr (cdec true l)) g (ws V i o going)))
+                (cpl_sn (get V 0) (get V 1) l o going)
+                (cpl_sn 0 b l o going)
+                (cong Nat cpl_Snap
+                  (lambda (z Nat) (cpl_snW (Bool_rec (lambda (_ Bool) WS)
+                    (exec (assign 2 (enum l)) g (ws V i o going))
+                    (exec (seq (assign 0 (ebin osub (evar 0) (enum 1))) (incr 2)) g (ws V i o going))
+                    (eqb z 0))))
+                  (get V 0) 0 h0)
+                (cpl_sncong (get V 0) 0 (get V 1) b l l o o going h0 hB (refl Nat l) (refl List o))))
+            (lambda ((k Nat) (_ (-> (Eq Nat (get V 0) k)
+                (Eq cpl_Snap (cpl_snW (exec (minstr (cdec true l)) g (ws V i o going))) (cpl_snM (cexec k b cp o (cdec true l)))))))
+              (lambda (h0 (Eq Nat (get V 0) (S k)))
+                (trans cpl_Snap
+                  (cpl_snW (exec (minstr (cdec true l)) g (ws V i o going)))
+                  (cpl_sn (monus (get V 0) 1) (get V 1) (plus (get V 2) 1) o going)
+                  (cpl_sn k b (S cp) o going)
+                  (cong Nat cpl_Snap
+                    (lambda (z Nat) (cpl_snW (Bool_rec (lambda (_ Bool) WS)
+                      (exec (assign 2 (enum l)) g (ws V i o going))
+                      (exec (seq (assign 0 (ebin osub (evar 0) (enum 1))) (incr 2)) g (ws V i o going))
+                      (eqb z 0))))
+                    (get V 0) (S k) h0)
+                  (cpl_sncong (monus (get V 0) 1) k (get V 1) b (plus (get V 2) 1) (S cp) o o going
+                    (cong Nat Nat (lambda (z Nat) (monus z 1)) (get V 0) (S k) h0)
+                    hB (cpl_S1 (get V 2) cp hC) (refl List o)))))
+            a hA)
+          ; カウンタ B
+          (Nat_rec
+            (lambda (b Nat) (-> (Eq Nat (get V 1) b)
+              (Eq cpl_Snap (cpl_snW (exec (minstr (cdec false l)) g (ws V i o going))) (cpl_snM (cexec a b cp o (cdec false l))))))
+            (lambda (h0 (Eq Nat (get V 1) 0))
+              (trans cpl_Snap
+                (cpl_snW (exec (minstr (cdec false l)) g (ws V i o going)))
+                (cpl_sn (get V 0) (get V 1) l o going)
+                (cpl_sn a 0 l o going)
+                (cong Nat cpl_Snap
+                  (lambda (z Nat) (cpl_snW (Bool_rec (lambda (_ Bool) WS)
+                    (exec (assign 2 (enum l)) g (ws V i o going))
+                    (exec (seq (assign 1 (ebin osub (evar 1) (enum 1))) (incr 2)) g (ws V i o going))
+                    (eqb z 0))))
+                  (get V 1) 0 h0)
+                (cpl_sncong (get V 0) a (get V 1) 0 l l o o going hA h0 (refl Nat l) (refl List o))))
+            (lambda ((k Nat) (_ (-> (Eq Nat (get V 1) k)
+                (Eq cpl_Snap (cpl_snW (exec (minstr (cdec false l)) g (ws V i o going))) (cpl_snM (cexec a k cp o (cdec false l)))))))
+              (lambda (h0 (Eq Nat (get V 1) (S k)))
+                (trans cpl_Snap
+                  (cpl_snW (exec (minstr (cdec false l)) g (ws V i o going)))
+                  (cpl_sn (get V 0) (monus (get V 1) 1) (plus (get V 2) 1) o going)
+                  (cpl_sn a k (S cp) o going)
+                  (cong Nat cpl_Snap
+                    (lambda (z Nat) (cpl_snW (Bool_rec (lambda (_ Bool) WS)
+                      (exec (assign 2 (enum l)) g (ws V i o going))
+                      (exec (seq (assign 1 (ebin osub (evar 1) (enum 1))) (incr 2)) g (ws V i o going))
+                      (eqb z 0))))
+                    (get V 1) (S k) h0)
+                  (cpl_sncong (get V 0) a (monus (get V 1) 1) k (plus (get V 2) 1) (S cp) o o going
+                    hA (cong Nat Nat (lambda (z Nat) (monus z 1)) (get V 1) (S k) h0)
+                    (cpl_S1 (get V 2) cp hC) (refl List o)))))
+            b hB)
+          r))
+      ; cout
+      (cpl_sncong (get V 0) a (get V 1) b (plus (get V 2) 1) (S cp) (cons (get V 0) o) (cons a o) going
+        hA hB (cpl_S1 (get V 2) cp hC) (cong Nat List (lambda (z Nat) (cons z o)) (get V 0) a hA))
+      ; chlt
+      (cpl_sncong (get V 0) a (get V 1) b (get V 2) cp o o stopped hA hB hC (refl List o))
+      c)))
+
+; ============================================================================
+;  振り分けの連鎖: 変数 3 = j のとき disp q の実行は cfetch q j の 1 歩と同じ snapshot
+;  q についての帰納法(V と j は一般化)。j = 0 なら else(この命令)、j = S k なら
+;  変数 3 := j - 1 = k として残りの連鎖へ。範囲外(cpnil)は stop = chlt。
+;  変数 3 の更新は変数 0,1,2 を変えない(eqb 3 0 などはリテラルの計算で false)。
+; ============================================================================
+(def cpl_disp
+  (forall (q CP) (forall (g Nat) (forall (i List) (forall (o List) (forall (a Nat) (forall (b Nat) (forall (cp Nat)
+  (forall (V (-> Nat Nat)) (forall (j Nat)
+  (-> (Eq Nat (get V 0) a) (-> (Eq Nat (get V 1) b) (-> (Eq Nat (get V 2) cp) (-> (Eq Nat (get V 3) j)
+    (Eq cpl_Snap (cpl_snW (exec (disp q) g (ws V i o going))) (cpl_snM (cexec a b cp o (cfetch q j)))))))))))))))))
+  (lambda (q CP)
+    (CP_rec
+      (lambda (q CP)
+        (forall (g Nat) (forall (i List) (forall (o List) (forall (a Nat) (forall (b Nat) (forall (cp Nat)
+        (forall (V (-> Nat Nat)) (forall (j Nat)
+        (-> (Eq Nat (get V 0) a) (-> (Eq Nat (get V 1) b) (-> (Eq Nat (get V 2) cp) (-> (Eq Nat (get V 3) j)
+          (Eq cpl_Snap (cpl_snW (exec (disp q) g (ws V i o going))) (cpl_snM (cexec a b cp o (cfetch q j)))))))))))))))))
+      ; 範囲外: stop
+      (lambda ((g Nat) (i List) (o List) (a Nat) (b Nat) (cp Nat) (V (-> Nat Nat)) (j Nat)
+               (hA (Eq Nat (get V 0) a)) (hB (Eq Nat (get V 1) b)) (hC (Eq Nat (get V 2) cp)) (hJ (Eq Nat (get V 3) j)))
+        (cpl_sncong (get V 0) a (get V 1) b (get V 2) cp o o stopped hA hB hC (refl List o)))
+      (lambda ((c CI) (r CP)
+               (ih (forall (g Nat) (forall (i List) (forall (o List) (forall (a Nat) (forall (b Nat) (forall (cp Nat)
+                   (forall (V (-> Nat Nat)) (forall (j Nat)
+                   (-> (Eq Nat (get V 0) a) (-> (Eq Nat (get V 1) b) (-> (Eq Nat (get V 2) cp) (-> (Eq Nat (get V 3) j)
+                     (Eq cpl_Snap (cpl_snW (exec (disp r) g (ws V i o going))) (cpl_snM (cexec a b cp o (cfetch r j))))))))))))))))))
+        (lambda ((g Nat) (i List) (o List) (a Nat) (b Nat) (cp Nat) (V (-> Nat Nat)) (j Nat)
+                 (hA (Eq Nat (get V 0) a)) (hB (Eq Nat (get V 1) b)) (hC (Eq Nat (get V 2) cp)))
+          (Nat_rec
+            (lambda (j Nat) (-> (Eq Nat (get V 3) j)
+              (Eq cpl_Snap (cpl_snW (exec (disp (cpcons c r)) g (ws V i o going))) (cpl_snM (cexec a b cp o (cfetch (cpcons c r) j))))))
+            ; j = 0: この命令
+            (lambda (h0 (Eq Nat (get V 3) 0))
+              (trans cpl_Snap
+                (cpl_snW (exec (disp (cpcons c r)) g (ws V i o going)))
+                (cpl_snW (exec (minstr c) g (ws V i o going)))
+                (cpl_snM (cexec a b cp o c))
+                (cong Nat cpl_Snap
+                  (lambda (z Nat) (cpl_snW (Bool_rec (lambda (_ Bool) WS)
+                    (exec (minstr c) g (ws V i o going))
+                    (exec (seq (assign 3 (ebin osub (evar 3) (enum 1))) (disp r)) g (ws V i o going))
+                    (eqb z 0))))
+                  (get V 3) 0 h0)
+                (cpl_minstr g V i o a b cp hA hB hC c)))
+            ; j = S k: 変数 3 を 1 減らして次へ
+            (lambda ((k Nat) (_ (-> (Eq Nat (get V 3) k)
+                (Eq cpl_Snap (cpl_snW (exec (disp (cpcons c r)) g (ws V i o going))) (cpl_snM (cexec a b cp o (cfetch (cpcons c r) k)))))))
+              (lambda (h0 (Eq Nat (get V 3) (S k)))
+                (trans cpl_Snap
+                  (cpl_snW (exec (disp (cpcons c r)) g (ws V i o going)))
+                  (cpl_snW (exec (disp r) g (ws (upd V 3 (monus (get V 3) 1)) i o going)))
+                  (cpl_snM (cexec a b cp o (cfetch r k)))
+                  (cong Nat cpl_Snap
+                    (lambda (z Nat) (cpl_snW (Bool_rec (lambda (_ Bool) WS)
+                      (exec (minstr c) g (ws V i o going))
+                      (exec (seq (assign 3 (ebin osub (evar 3) (enum 1))) (disp r)) g (ws V i o going))
+                      (eqb z 0))))
+                    (get V 3) (S k) h0)
+                  (ih g i o a b cp (upd V 3 (monus (get V 3) 1)) k hA hB hC
+                    (cong Nat Nat (lambda (z Nat) (monus z 1)) (get V 3) (S k) h0)))))
+            j)))
+      q)))
+
+; while の本体 1 回(t := pc ; 振り分け)= Minsky 1 歩
+(def cpl_step
+  (forall (p CP) (forall (g Nat) (forall (V (-> Nat Nat)) (forall (i List) (forall (o List) (forall (a Nat) (forall (b Nat) (forall (cp Nat)
+  (-> (Eq Nat (get V 0) a) (-> (Eq Nat (get V 1) b) (-> (Eq Nat (get V 2) cp)
+    (Eq cpl_Snap (cpl_snW (exec (seq (assign 3 (evar 2)) (disp p)) g (ws V i o going)))
+                 (cpl_snM (cstep p (cmk a b cp o false)))))))))))))))
+  (lambda ((p CP) (g Nat) (V (-> Nat Nat)) (i List) (o List) (a Nat) (b Nat) (cp Nat)
+           (hA (Eq Nat (get V 0) a)) (hB (Eq Nat (get V 1) b)) (hC (Eq Nat (get V 2) cp)))
+    (cpl_disp p g i o a b cp (upd V 3 (get V 2)) cp hA hB hC hC)))
+
+; 停止した Minsky 機械は何歩走らせても動かない
+(def cpl_crun_halt
+  (forall (n Nat) (forall (p CP) (forall (a Nat) (forall (b Nat) (forall (cp Nat) (forall (co List)
+    (Eq CS (crun n p (cmk a b cp co true)) (cmk a b cp co true))))))))
+  (lambda (n Nat)
+    (Nat_rec
+      (lambda (n Nat) (forall (p CP) (forall (a Nat) (forall (b Nat) (forall (cp Nat) (forall (co List)
+        (Eq CS (crun n p (cmk a b cp co true)) (cmk a b cp co true))))))))
+      (lambda ((p CP) (a Nat) (b Nat) (cp Nat) (co List)) (refl CS (cmk a b cp co true)))
+      (lambda ((k Nat) (ih (forall (p CP) (forall (a Nat) (forall (b Nat) (forall (cp Nat) (forall (co List)
+                (Eq CS (crun k p (cmk a b cp co true)) (cmk a b cp co true)))))))))
+        (lambda ((p CP) (a Nat) (b Nat) (cp Nat) (co List)) (ih p a b cp co)))
+      n)))
+
+; ============================================================================
+;  n 歩の模倣
+;  cpl_Go p n: 対応する続行中の状態から fuel n で走らせた観測 = Minsky n 歩の観測
+;  cpl_case: 本体 1 回の後の状態 x と Minsky の状態 s が対応していれば、残りも対応する
+;    続行中 / 続行中  → cpl_Go(帰納法の仮定)
+;    stop   / 停止   → どちらももう動かない(cpl_crun_halt)
+;    それ以外         → snapshot の状態が食い違うので矛盾
+; ============================================================================
+(def cpl_Go (-> CP (-> Nat Type0))
+  (lambda ((p CP) (n Nat))
+    (forall (V (-> Nat Nat)) (forall (i List) (forall (o List) (forall (a Nat) (forall (b Nat) (forall (cp Nat)
+    (-> (Eq Nat (get V 0) a) (-> (Eq Nat (get V 1) b) (-> (Eq Nat (get V 2) cp)
+      (Eq Obs (wobs (exec (embed p) n (ws V i o going))) (cobs (crun n p (cmk a b cp o false)))))))))))))))
+
+(def cpl_case
+  (forall (p CP) (forall (n Nat) (forall (x WS) (forall (s CS)
+    (-> (Eq cpl_Snap (cpl_snW x) (cpl_snM s)) (-> (cpl_Go p n)
+      (Eq Obs (wobs (andThen x (exec (embed p) n))) (cobs (crun n p s)))))))))
+  (lambda ((p CP) (n Nat) (x WS))
+    (WS_rec
+      (lambda (x WS) (forall (s CS)
+        (-> (Eq cpl_Snap (cpl_snW x) (cpl_snM s)) (-> (cpl_Go p n)
+          (Eq Obs (wobs (andThen x (exec (embed p) n))) (cobs (crun n p s)))))))
+      (lambda ((V (-> Nat Nat)) (i List) (o List) (f Fl) (s CS))
+        (CS_rec
+          (lambda (s CS)
+            (-> (Eq cpl_Snap (cpl_snW (ws V i o f)) (cpl_snM s)) (-> (cpl_Go p n)
+              (Eq Obs (wobs (andThen (ws V i o f) (exec (embed p) n))) (cobs (crun n p s))))))
+          (lambda ((a Nat) (b Nat) (cp Nat) (co List) (h Bool))
+            (Fl_rec
+              (lambda (f Fl)
+                (-> (Eq cpl_Snap (cpl_snW (ws V i o f)) (cpl_snM (cmk a b cp co h))) (-> (cpl_Go p n)
+                  (Eq Obs (wobs (andThen (ws V i o f) (exec (embed p) n))) (cobs (crun n p (cmk a b cp co h)))))))
+              ; 続行中
+              (Bool_rec
+                (lambda (h Bool)
+                  (-> (Eq cpl_Snap (cpl_snW (ws V i o going)) (cpl_snM (cmk a b cp co h))) (-> (cpl_Go p n)
+                    (Eq Obs (wobs (andThen (ws V i o going) (exec (embed p) n))) (cobs (crun n p (cmk a b cp co h)))))))
+                (lambda ((e (Eq cpl_Snap (cpl_snW (ws V i o going)) (cpl_snM (cmk a b cp co true)))) (H (cpl_Go p n)))
+                  (absurdB (Eq Obs (wobs (andThen (ws V i o going) (exec (embed p) n))) (cobs (crun n p (cmk a b cp co true))))
+                    (cong cpl_Snap Bool (lambda (z cpl_Snap) (Fl_rec (lambda (_ Fl) Bool) true false false (cpl_snF z)))
+                      (cpl_snW (ws V i o going)) (cpl_snM (cmk a b cp co true)) e)))
+                (lambda ((e (Eq cpl_Snap (cpl_snW (ws V i o going)) (cpl_snM (cmk a b cp co false)))) (H (cpl_Go p n)))
+                  (trans Obs
+                    (wobs (exec (embed p) n (ws V i o going)))
+                    (cobs (crun n p (cmk a b cp o false)))
+                    (cobs (crun n p (cmk a b cp co false)))
+                    (H V i o a b cp
+                      (cong cpl_Snap Nat cpl_snA (cpl_snW (ws V i o going)) (cpl_snM (cmk a b cp co false)) e)
+                      (cong cpl_Snap Nat cpl_snB (cpl_snW (ws V i o going)) (cpl_snM (cmk a b cp co false)) e)
+                      (cong cpl_Snap Nat cpl_snP (cpl_snW (ws V i o going)) (cpl_snM (cmk a b cp co false)) e))
+                    (cong List Obs (lambda (z List) (cobs (crun n p (cmk a b cp z false)))) o co
+                      (cong cpl_Snap List cpl_snO (cpl_snW (ws V i o going)) (cpl_snM (cmk a b cp co false)) e))))
+                h)
+              ; stop で止まった
+              (Bool_rec
+                (lambda (h Bool)
+                  (-> (Eq cpl_Snap (cpl_snW (ws V i o stopped)) (cpl_snM (cmk a b cp co h))) (-> (cpl_Go p n)
+                    (Eq Obs (wobs (andThen (ws V i o stopped) (exec (embed p) n))) (cobs (crun n p (cmk a b cp co h)))))))
+                (lambda ((e (Eq cpl_Snap (cpl_snW (ws V i o stopped)) (cpl_snM (cmk a b cp co true)))) (H (cpl_Go p n)))
+                  (trans Obs (obs o true) (obs co true) (cobs (crun n p (cmk a b cp co true)))
+                    (cong List Obs (lambda (z List) (obs z true)) o co
+                      (cong cpl_Snap List cpl_snO (cpl_snW (ws V i o stopped)) (cpl_snM (cmk a b cp co true)) e))
+                    (eq_sym Obs (cobs (crun n p (cmk a b cp co true))) (obs co true)
+                      (cong CS Obs cobs (crun n p (cmk a b cp co true)) (cmk a b cp co true) (cpl_crun_halt n p a b cp co)))))
+                (lambda ((e (Eq cpl_Snap (cpl_snW (ws V i o stopped)) (cpl_snM (cmk a b cp co false)))) (H (cpl_Go p n)))
+                  (absurdB (Eq Obs (wobs (andThen (ws V i o stopped) (exec (embed p) n))) (cobs (crun n p (cmk a b cp co false))))
+                    (cong cpl_Snap Bool (lambda (z cpl_Snap) (Fl_rec (lambda (_ Fl) Bool) false true false (cpl_snF z)))
+                      (cpl_snW (ws V i o stopped)) (cpl_snM (cmk a b cp co false)) e)))
+                h)
+              ; fuel 切れ: 本体には while がないので起こらない(Minsky 側に対応する状態がない)
+              (Bool_rec
+                (lambda (h Bool)
+                  (-> (Eq cpl_Snap (cpl_snW (ws V i o tired)) (cpl_snM (cmk a b cp co h))) (-> (cpl_Go p n)
+                    (Eq Obs (wobs (andThen (ws V i o tired) (exec (embed p) n))) (cobs (crun n p (cmk a b cp co h)))))))
+                (lambda ((e (Eq cpl_Snap (cpl_snW (ws V i o tired)) (cpl_snM (cmk a b cp co true)))) (H (cpl_Go p n)))
+                  (absurdB (Eq Obs (wobs (andThen (ws V i o tired) (exec (embed p) n))) (cobs (crun n p (cmk a b cp co true))))
+                    (cong cpl_Snap Bool (lambda (z cpl_Snap) (Fl_rec (lambda (_ Fl) Bool) false false true (cpl_snF z)))
+                      (cpl_snW (ws V i o tired)) (cpl_snM (cmk a b cp co true)) e)))
+                (lambda ((e (Eq cpl_Snap (cpl_snW (ws V i o tired)) (cpl_snM (cmk a b cp co false)))) (H (cpl_Go p n)))
+                  (absurdB (Eq Obs (wobs (andThen (ws V i o tired) (exec (embed p) n))) (cobs (crun n p (cmk a b cp co false))))
+                    (cong cpl_Snap Bool (lambda (z cpl_Snap) (Fl_rec (lambda (_ Fl) Bool) false false true (cpl_snF z)))
+                      (cpl_snW (ws V i o tired)) (cpl_snM (cmk a b cp co false)) e)))
+                h)
+              f))
+          s))
+      x)))
+
+; n についての帰納法: fuel 0 は fuel 切れ(出力はそのまま、未停止)= Minsky 0 歩
+(def cpl_go (forall (p CP) (forall (n Nat) (cpl_Go p n)))
+  (lambda ((p CP) (n Nat))
+    (Nat_rec (lambda (n Nat) (cpl_Go p n))
+      (lambda ((V (-> Nat Nat)) (i List) (o List) (a Nat) (b Nat) (cp Nat)
+               (hA (Eq Nat (get V 0) a)) (hB (Eq Nat (get V 1) b)) (hC (Eq Nat (get V 2) cp)))
+        (refl Obs (obs o false)))
+      (lambda ((k Nat) (ih (cpl_Go p k)))
+        (lambda ((V (-> Nat Nat)) (i List) (o List) (a Nat) (b Nat) (cp Nat)
+                 (hA (Eq Nat (get V 0) a)) (hB (Eq Nat (get V 1) b)) (hC (Eq Nat (get V 2) cp)))
+          (cpl_case p k
+            (exec (seq (assign 3 (evar 2)) (disp p)) k (ws V i o going))
+            (cstep p (cmk a b cp o false))
+            (cpl_step p k V i o a b cp hA hB hC)
+            ih)))
+      n)))
+
+; ============================================================================
+;  証明: complete(全変数 0・空入力 = Minsky の cinit)
+; ============================================================================
+(def cfuel (-> CP (-> Nat Nat)) (lambda ((p CP) (n Nat)) n))
+
+(def complete (Complete Cm embed spec cfuel)
+  (lambda ((p CP) (n Nat))
+    (cpl_go p n (lambda (_ Nat) O) nil nil 0 0 0 (refl Nat 0) (refl Nat 0) (refl Nat 0))))

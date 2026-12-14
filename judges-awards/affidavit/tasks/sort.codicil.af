@@ -1,0 +1,1012 @@
+; ============================================================================
+;  sort.codicil.af ── sort 課題の Codicil による解答: 数え上げソートと、その証明
+;
+;  プログラム: 変数 0 = c(読んだバイト)、1 = v(いま書く値)、2 = k(v の残り個数)、3 = r(残りの値の数)。
+;  値 b の個数は変数 256 + b に置く(256 + b ≥ 256 なので 0..3 と重ならない)。
+;    第 1 段: c を読み、c ≠ 0 のあいだ「V[256 + c] := 1 + V[256 + c]、次を読む」。
+;    第 2 段: v := 1、r := 255、r ≠ 0 のあいだ
+;             「k := V[256 + v]、k ≠ 0 のあいだ (v を書き k := k - 1)、v := 1 + v、r := r - 1」。
+;    足し算は 1 + X / 256 + X の順に書く(plus 256 X が S…S X に簡約される)。r - 1 は S r1 から r1 に簡約される。
+;    出力(書いた順)は v = 1..255 について v を cnt v 個ずつ並べたもの(srt_seg cnt 1 255)。
+;
+;  fuel inp = 長さ + 256。先頭に S を出さない形(plus 長さ 256)にしておく:
+;    fuel が S…S の形だと、カーネルの変換判定が止まった繰り返しを 256 段展開してしまう。
+;    seq の両側は同じ fuel で走るので、第 1 段は S 長さ 周、第 2 段は外側 256 周が要り、
+;    外側の r 周目に内側へ残る fuel は r + 長さ + 1 以上で、個数(≤ 長さ)+ 1 周に足りる。
+;    補題は「fuel g が必要な周回数以上」を仮定に取り(leb)、g で場合分けして述べるので、単調性の補題は要らない。
+;
+;  補題:
+;    srt_p1_ok     第 1 段: 残りの入力 r(0 を含まない)について帰納法。終わった変数は srt_p1V V r
+;                  (1 バイトごとの upd を入れ子に重ねたもの)。V・出力・fuel は一般化。
+;    srt_p1_cnt    srt_p1V V r (256 + b) = count b r + V (256 + b)。点ごとに述べる(関数の等式は使わない)。
+;                  1 バイト分は srt_cnt_step: eqb (256+x) (256+b) は eqb x b に簡約され、真なら x = b。
+;    srt_inner_ok  内側: V[2] = k から v = V[1] を k 個積む(テープは srt_repT v k out)。変数は srt_iv U k。
+;    srt_outer_ok  外側: 変数 = upd (upd W 1 v) 3 r、∀b. W (256 + b) = cnt b(点ごと)、cnt b ≤ N、
+;                  fuel ≥ r + S N から、出力 = rev_app (srt_seg cnt v r) out。r について帰納法、v・W・出力は一般化。
+;                  内側の後の変数 srt_iv は k で止まるので、v と r を読む所は srt_iv_other(2 番以外は不変)で
+;                  書き換える。次の周の W は srt_iv …、その 256 + b 番地も srt_iv_other で W に戻る。
+;    srt_seg_sorted  srt_seg は昇順で、先頭は v 以上(srt_rep_sorted を r 回)。
+;    srt_count_seg   count x (srt_seg cnt v r) = (x が v..v+r-1 にあれば cnt x、なければ 0)(srt_inr)。
+;    srt_bytes_zero  入力はバイト列なので、1..255 の外の x は入力に現れない。
+;    srt_rr        rev (rev_app L nil) = L(テープを書いた順に戻す)。
+;    srt_obs       観測 = obs (rev_app (srt_seg (λb. count b inp) 1 255) nil) true。
+;                  cnt = count · inp、W = srt_p1V (λ_.0) inp、N = 長さ。255 などの具体的な値は最後にだけ入れる。
+;
+;    affidavit task tasks/sort.task.af lang/codicil tasks/sort.codicil.af
+; ============================================================================
+
+; ---------------------------------------------------------------------------
+;  プログラム
+; ---------------------------------------------------------------------------
+
+; 第 1 段: c ≠ 0 のあいだ V[256 + c] := 1 + V[256 + c] として次を読む
+(def srt_p1 Cm
+  (while (evar 0)
+    (seq (store (ebin oadd (enum 256) (evar 0))
+                (ebin oadd (enum 1) (eload (ebin oadd (enum 256) (evar 0)))))
+         (read 0))))
+
+; 内側の繰り返し: k ≠ 0 のあいだ v を書いて k := k - 1
+(def srt_inner Cm
+  (while (evar 2) (seq (write (evar 1)) (assign 2 (ebin osub (evar 2) (enum 1))))))
+
+; 外側の 1 周: k := V[256 + v]、v を k 回書く、v := 1 + v、r := r - 1
+(def srt_body Cm
+  (seq (assign 2 (eload (ebin oadd (enum 256) (evar 1))))
+    (seq srt_inner
+      (seq (assign 1 (ebin oadd (enum 1) (evar 1)))
+           (assign 3 (ebin osub (evar 3) (enum 1)))))))
+
+(def srt_outer Cm (while (evar 3) srt_body))
+
+(def main Cm
+  (seq (read 0) (seq srt_p1 (seq (assign 1 (enum 1)) (seq (assign 3 (enum 255)) srt_outer)))))
+
+(def srt_len (-> List Nat)
+  (lambda (l List)
+    (List_rec (lambda (_ List) Nat) O (lambda ((x Nat) (r List) (ih Nat)) (S ih)) l)))
+
+(def fuel (-> List Nat) (lambda (inp List) (plus (srt_len inp) 256)))
+
+; ---------------------------------------------------------------------------
+;  自然数・真偽値の補題
+; ---------------------------------------------------------------------------
+
+(def srt_eqb_sym (forall (a Nat) (forall (b Nat) (Eq Bool (eqb a b) (eqb b a))))
+  (lambda (a Nat)
+    (Nat_rec (lambda (a Nat) (forall (b Nat) (Eq Bool (eqb a b) (eqb b a))))
+      (lambda (b Nat)
+        (Nat_rec (lambda (b Nat) (Eq Bool (eqb O b) (eqb b O)))
+          (refl Bool true)
+          (lambda ((b1 Nat) (_ (Eq Bool (eqb O b1) (eqb b1 O)))) (refl Bool false))
+          b))
+      (lambda ((a1 Nat) (ih (forall (b Nat) (Eq Bool (eqb a1 b) (eqb b a1)))))
+        (lambda (b Nat)
+          (Nat_rec (lambda (b Nat) (Eq Bool (eqb (S a1) b) (eqb b (S a1))))
+            (refl Bool false)
+            (lambda ((b1 Nat) (_ (Eq Bool (eqb (S a1) b1) (eqb b1 (S a1))))) (ih b1))
+            b)))
+      a)))
+
+(def srt_eqb_eq (forall (a Nat) (forall (b Nat) (-> (Eq Bool (eqb a b) true) (Eq Nat a b))))
+  (lambda (a Nat)
+    (Nat_rec (lambda (a Nat) (forall (b Nat) (-> (Eq Bool (eqb a b) true) (Eq Nat a b))))
+      (lambda (b Nat)
+        (Nat_rec (lambda (b Nat) (-> (Eq Bool (eqb O b) true) (Eq Nat O b)))
+          (lambda (h (Eq Bool true true)) (refl Nat O))
+          (lambda ((b1 Nat) (_ (-> (Eq Bool (eqb O b1) true) (Eq Nat O b1))))
+            (lambda (h (Eq Bool false true)) (absurdB (Eq Nat O (S b1)) (eq_sym Bool false true h))))
+          b))
+      (lambda ((a1 Nat) (ih (forall (b Nat) (-> (Eq Bool (eqb a1 b) true) (Eq Nat a1 b)))))
+        (lambda (b Nat)
+          (Nat_rec (lambda (b Nat) (-> (Eq Bool (eqb (S a1) b) true) (Eq Nat (S a1) b)))
+            (lambda (h (Eq Bool false true)) (absurdB (Eq Nat (S a1) O) (eq_sym Bool false true h)))
+            (lambda ((b1 Nat) (_ (-> (Eq Bool (eqb (S a1) b1) true) (Eq Nat (S a1) b1))))
+              (lambda (h (Eq Bool (eqb a1 b1) true))
+                (cong Nat Nat (lambda (z Nat) (S z)) a1 b1 (ih b1 h))))
+            b)))
+      a)))
+
+(def srt_leb_trans
+  (forall (a Nat) (forall (b Nat) (forall (c Nat)
+    (-> (Eq Bool (leb a b) true) (-> (Eq Bool (leb b c) true) (Eq Bool (leb a c) true))))))
+  (lambda (a Nat)
+    (Nat_rec
+      (lambda (a Nat) (forall (b Nat) (forall (c Nat)
+        (-> (Eq Bool (leb a b) true) (-> (Eq Bool (leb b c) true) (Eq Bool (leb a c) true))))))
+      (lambda ((b Nat) (c Nat) (h1 (Eq Bool true true)) (h2 (Eq Bool (leb b c) true))) (refl Bool true))
+      (lambda ((a1 Nat) (ih (forall (b Nat) (forall (c Nat)
+                 (-> (Eq Bool (leb a1 b) true) (-> (Eq Bool (leb b c) true) (Eq Bool (leb a1 c) true)))))))
+        (lambda (b Nat)
+          (Nat_rec
+            (lambda (b Nat) (forall (c Nat)
+              (-> (Eq Bool (leb (S a1) b) true) (-> (Eq Bool (leb b c) true) (Eq Bool (leb (S a1) c) true)))))
+            (lambda ((c Nat) (h1 (Eq Bool false true)) (h2 (Eq Bool true true)))
+              (absurdB (Eq Bool (leb (S a1) c) true) (eq_sym Bool false true h1)))
+            (lambda ((b1 Nat) (_ (forall (c Nat)
+                       (-> (Eq Bool (leb (S a1) b1) true) (-> (Eq Bool (leb b1 c) true) (Eq Bool (leb (S a1) c) true))))))
+              (lambda (c Nat)
+                (Nat_rec
+                  (lambda (c Nat)
+                    (-> (Eq Bool (leb a1 b1) true) (-> (Eq Bool (leb (S b1) c) true) (Eq Bool (leb (S a1) c) true))))
+                  (lambda ((h1 (Eq Bool (leb a1 b1) true)) (h2 (Eq Bool false true)))
+                    h2)
+                  (lambda ((c1 Nat) (_ (-> (Eq Bool (leb a1 b1) true) (-> (Eq Bool (leb (S b1) c1) true) (Eq Bool (leb (S a1) c1) true)))))
+                    (lambda ((h1 (Eq Bool (leb a1 b1) true)) (h2 (Eq Bool (leb b1 c1) true)))
+                      (ih b1 c1 h1 h2)))
+                  c)))
+            b)))
+      a)))
+
+; a = b かつ S b ≤ c ならば S a ≤ c
+(def srt_leb_rw
+  (forall (a Nat) (forall (b Nat) (forall (c Nat)
+    (-> (Eq Nat a b) (-> (Eq Bool (leb (S b) c) true) (Eq Bool (leb (S a) c) true))))))
+  (lambda ((a Nat) (b Nat) (c Nat) (e (Eq Nat a b)) (h (Eq Bool (leb (S b) c) true)))
+    (J Nat b (lambda ((y Nat) (_ (Eq Nat b y))) (Eq Bool (leb (S y) c) true)) h a (eq_sym Nat a b e))))
+
+; n ≤ n + m
+(def srt_leb_plus_r (forall (n Nat) (forall (m Nat) (Eq Bool (leb n (plus n m)) true)))
+  (lambda ((n Nat) (m Nat))
+    (Nat_rec (lambda (n Nat) (Eq Bool (leb n (plus n m)) true))
+      (refl Bool true)
+      (lambda ((k Nat) (ih (Eq Bool (leb k (plus k m)) true))) ih)
+      n)))
+
+; v ≤ y ならば S y ≤ v ではない
+(def srt_leb_lt_false
+  (forall (v Nat) (forall (y Nat) (-> (Eq Bool (leb v y) true) (Eq Bool (leb (S y) v) false))))
+  (lambda (v Nat)
+    (Nat_rec
+      (lambda (v Nat) (forall (y Nat) (-> (Eq Bool (leb v y) true) (Eq Bool (leb (S y) v) false))))
+      (lambda ((y Nat) (h (Eq Bool true true))) (refl Bool false))
+      (lambda ((v1 Nat) (ih (forall (y Nat) (-> (Eq Bool (leb v1 y) true) (Eq Bool (leb (S y) v1) false)))))
+        (lambda (y Nat)
+          (Nat_rec
+            (lambda (y Nat) (-> (Eq Bool (leb (S v1) y) true) (Eq Bool (leb (S y) (S v1)) false)))
+            (lambda (h (Eq Bool false true))
+              (absurdB (Eq Bool (leb (S O) (S v1)) false) (eq_sym Bool false true h)))
+            (lambda ((y1 Nat) (_ (-> (Eq Bool (leb (S v1) y1) true) (Eq Bool (leb (S y1) (S v1)) false))))
+              (lambda (h (Eq Bool (leb v1 y1) true)) (ih y1 h)))
+            y)))
+      v)))
+
+; v ≤ y かつ y ≠ v ならば S v ≤ y
+(def srt_leb_neq
+  (forall (v Nat) (forall (y Nat)
+    (-> (Eq Bool (leb v y) true) (-> (Eq Bool (eqb y v) false) (Eq Bool (leb (S v) y) true)))))
+  (lambda (v Nat)
+    (Nat_rec
+      (lambda (v Nat) (forall (y Nat)
+        (-> (Eq Bool (leb v y) true) (-> (Eq Bool (eqb y v) false) (Eq Bool (leb (S v) y) true)))))
+      (lambda (y Nat)
+        (Nat_rec
+          (lambda (y Nat) (-> (Eq Bool (leb O y) true) (-> (Eq Bool (eqb y O) false) (Eq Bool (leb (S O) y) true))))
+          (lambda ((h1 (Eq Bool true true)) (h2 (Eq Bool true false)))
+            (absurdB (Eq Bool (leb (S O) O) true) h2))
+          (lambda ((y1 Nat) (_ (-> (Eq Bool (leb O y1) true) (-> (Eq Bool (eqb y1 O) false) (Eq Bool (leb (S O) y1) true)))))
+            (lambda ((h1 (Eq Bool true true)) (h2 (Eq Bool false false))) (refl Bool true)))
+          y))
+      (lambda ((v1 Nat) (ih (forall (y Nat)
+                 (-> (Eq Bool (leb v1 y) true) (-> (Eq Bool (eqb y v1) false) (Eq Bool (leb (S v1) y) true))))))
+        (lambda (y Nat)
+          (Nat_rec
+            (lambda (y Nat) (-> (Eq Bool (leb (S v1) y) true) (-> (Eq Bool (eqb y (S v1)) false) (Eq Bool (leb (S (S v1)) y) true))))
+            (lambda ((h1 (Eq Bool false true)) (h2 (Eq Bool false false)))
+              (absurdB (Eq Bool (leb (S (S v1)) O) true) (eq_sym Bool false true h1)))
+            (lambda ((y1 Nat) (_ (-> (Eq Bool (leb (S v1) y1) true) (-> (Eq Bool (eqb y1 (S v1)) false) (Eq Bool (leb (S (S v1)) y1) true)))))
+              (lambda ((h1 (Eq Bool (leb v1 y1) true)) (h2 (Eq Bool (eqb y1 v1) false))) (ih y1 h1 h2)))
+            y)))
+      v)))
+
+(def srt_and_intro
+  (forall (x Bool) (forall (y Bool) (-> (Eq Bool x true) (-> (Eq Bool y true) (Eq Bool (and x y) true)))))
+  (lambda ((x Bool) (y Bool))
+    (Bool_rec (lambda (x Bool) (-> (Eq Bool x true) (-> (Eq Bool y true) (Eq Bool (and x y) true))))
+      (lambda ((h1 (Eq Bool true true)) (h2 (Eq Bool y true))) h2)
+      (lambda ((h1 (Eq Bool false true)) (h2 (Eq Bool y true)))
+        (absurdB (Eq Bool (and false y) true) (eq_sym Bool false true h1)))
+      x)))
+
+; x が l に現れる回数は l の長さ以下
+(def srt_cnt_le (forall (l List) (forall (x Nat) (Eq Bool (leb (count x l) (srt_len l)) true)))
+  (lambda (l List)
+    (List_rec (lambda (l List) (forall (x Nat) (Eq Bool (leb (count x l) (srt_len l)) true)))
+      (lambda (x Nat) (refl Bool true))
+      (lambda ((y Nat) (r List) (ih (forall (x Nat) (Eq Bool (leb (count x r) (srt_len r)) true))))
+        (lambda (x Nat)
+          (Bool_rec
+            (lambda (c Bool)
+              (Eq Bool (leb (Bool_rec (lambda (_ Bool) Nat) (S (count x r)) (count x r) c) (S (srt_len r))) true))
+            (ih x)
+            (leb_S_r (count x r) (srt_len r) (ih x))
+            (eqb x y))))
+      l)))
+
+; ---------------------------------------------------------------------------
+;  第 1 段: 数える
+; ---------------------------------------------------------------------------
+
+; 第 1 段を終えたときの変数(r を読み終えるまで、1 バイトごとに V[0] := x、V[256+x] := 1 + V[256+x])
+(def srt_p1V (-> (-> Nat Nat) (-> List (-> Nat Nat)))
+  (lambda ((V (-> Nat Nat)) (l List))
+    (List_rec (lambda (_ List) (-> (-> Nat Nat) (-> Nat Nat)))
+      (lambda (W (-> Nat Nat)) (upd W 0 (head nil)))
+      (lambda ((x Nat) (r List) (ih (-> (-> Nat Nat) (-> Nat Nat))))
+        (lambda (W (-> Nat Nat)) (ih (upd (upd W 0 x) (plus 256 x) (S (W (plus 256 x)))))))
+      l V)))
+
+(def srt_p1_ok
+  (forall (r List) (-> (Eq Bool (bytes r) true)
+    (forall (V (-> Nat Nat)) (forall (out List) (forall (g Nat)
+      (-> (Eq Bool (leb (S (srt_len r)) g) true)
+        (Eq WS (exec srt_p1 g (ws (upd V 0 (head r)) (rtl r) out going))
+               (ws (srt_p1V V r) nil out going))))))))
+  (lambda (r List)
+    (List_rec
+      (lambda (r List) (-> (Eq Bool (bytes r) true)
+        (forall (V (-> Nat Nat)) (forall (out List) (forall (g Nat)
+          (-> (Eq Bool (leb (S (srt_len r)) g) true)
+            (Eq WS (exec srt_p1 g (ws (upd V 0 (head r)) (rtl r) out going))
+                   (ws (srt_p1V V r) nil out going))))))))
+      ; 入力が尽きた: 変数 0 は 0 で、繰り返しを抜ける
+      (lambda ((h (Eq Bool true true)) (V (-> Nat Nat)) (out List) (g Nat))
+        (Nat_rec
+          (lambda (g Nat) (-> (Eq Bool (leb (S O) g) true)
+            (Eq WS (exec srt_p1 g (ws (upd V 0 (head nil)) (rtl nil) out going))
+                   (ws (srt_p1V V nil) nil out going))))
+          (lambda (hg (Eq Bool false true))
+            (absurdB (Eq WS (exec srt_p1 O (ws (upd V 0 (head nil)) (rtl nil) out going))
+                            (ws (srt_p1V V nil) nil out going))
+                     (eq_sym Bool false true hg)))
+          (lambda ((g1 Nat) (_ (-> (Eq Bool (leb (S O) g1) true)
+                                 (Eq WS (exec srt_p1 g1 (ws (upd V 0 (head nil)) (rtl nil) out going))
+                                        (ws (srt_p1V V nil) nil out going)))))
+            (lambda (hg (Eq Bool true true))
+              (refl WS (ws (srt_p1V V nil) nil out going))))
+          g))
+      (lambda ((x Nat) (r1 List)
+               (ih (-> (Eq Bool (bytes r1) true)
+                     (forall (V (-> Nat Nat)) (forall (out List) (forall (g Nat)
+                       (-> (Eq Bool (leb (S (srt_len r1)) g) true)
+                         (Eq WS (exec srt_p1 g (ws (upd V 0 (head r1)) (rtl r1) out going))
+                                (ws (srt_p1V V r1) nil out going)))))))))
+        (Nat_rec
+          (lambda (x Nat)
+            (-> (Eq Bool (bytes (cons x r1)) true)
+              (forall (V (-> Nat Nat)) (forall (out List) (forall (g Nat)
+                (-> (Eq Bool (leb (S (srt_len (cons x r1))) g) true)
+                  (Eq WS (exec srt_p1 g (ws (upd V 0 x) r1 out going))
+                         (ws (srt_p1V V (cons x r1)) nil out going))))))))
+          ; x = 0 は入力の条件に反する
+          (lambda ((h (Eq Bool (bytes (cons O r1)) true)) (V (-> Nat Nat)) (out List) (g Nat)
+                   (hg (Eq Bool (leb (S (srt_len (cons O r1))) g) true)))
+            (absurdB (Eq WS (exec srt_p1 g (ws (upd V 0 O) r1 out going))
+                            (ws (srt_p1V V (cons O r1)) nil out going))
+                     (eq_sym Bool false true h)))
+          (lambda ((x1 Nat)
+                   (_ (-> (Eq Bool (bytes (cons x1 r1)) true)
+                        (forall (V (-> Nat Nat)) (forall (out List) (forall (g Nat)
+                          (-> (Eq Bool (leb (S (srt_len (cons x1 r1))) g) true)
+                            (Eq WS (exec srt_p1 g (ws (upd V 0 x1) r1 out going))
+                                   (ws (srt_p1V V (cons x1 r1)) nil out going)))))))))
+            (lambda ((h (Eq Bool (bytes (cons (S x1) r1)) true)) (V (-> Nat Nat)) (out List) (g Nat))
+              (Nat_rec
+                (lambda (g Nat)
+                  (-> (Eq Bool (leb (S (srt_len (cons (S x1) r1))) g) true)
+                    (Eq WS (exec srt_p1 g (ws (upd V 0 (S x1)) r1 out going))
+                           (ws (srt_p1V V (cons (S x1) r1)) nil out going))))
+                (lambda (hg (Eq Bool false true))
+                  (absurdB (Eq WS (exec srt_p1 O (ws (upd V 0 (S x1)) r1 out going))
+                                  (ws (srt_p1V V (cons (S x1) r1)) nil out going))
+                           (eq_sym Bool false true hg)))
+                ; 1 周: V[256 + x] を 1 増やして次を読み、残りは帰納法の仮定
+                (lambda ((g1 Nat) (_ (-> (Eq Bool (leb (S (srt_len (cons (S x1) r1))) g1) true)
+                                       (Eq WS (exec srt_p1 g1 (ws (upd V 0 (S x1)) r1 out going))
+                                              (ws (srt_p1V V (cons (S x1) r1)) nil out going)))))
+                  (lambda (hg (Eq Bool (leb (S (srt_len r1)) g1) true))
+                    (ih (and_elim_r (and (lt O (S x1)) (lt (S x1) 256)) (bytes r1) h)
+                        (upd (upd V 0 (S x1)) (plus 256 (S x1)) (S (V (plus 256 (S x1)))))
+                        out g1 hg)))
+                g)))
+          x))
+      r)))
+
+; C + (x = b ? S (V x) : V b) = (b = x ? S C : C) + V b
+(def srt_cnt_step
+  (forall (V (-> Nat Nat)) (forall (C Nat) (forall (x Nat) (forall (b Nat)
+    (Eq Nat (plus C (iteN (eqb x b) (S (V x)) (V b)))
+            (plus (Bool_rec (lambda (_ Bool) Nat) (S C) C (eqb b x)) (V b)))))))
+  (lambda ((V (-> Nat Nat)) (C Nat) (x Nat) (b Nat))
+    (trans Nat
+      (plus C (iteN (eqb x b) (S (V x)) (V b)))
+      (plus (Bool_rec (lambda (_ Bool) Nat) (S C) C (eqb x b)) (V b))
+      (plus (Bool_rec (lambda (_ Bool) Nat) (S C) C (eqb b x)) (V b))
+      (Bool_rec
+        (lambda (c Bool)
+          (-> (Eq Bool (eqb x b) c)
+            (Eq Nat (plus C (iteN c (S (V x)) (V b)))
+                    (plus (Bool_rec (lambda (_ Bool) Nat) (S C) C c) (V b)))))
+        (lambda (h (Eq Bool (eqb x b) true))
+          (trans Nat (plus C (S (V x))) (S (plus C (V x))) (S (plus C (V b)))
+            (plus_n_S C (V x))
+            (cong Nat Nat (lambda (n Nat) (S (plus C (V n)))) x b (srt_eqb_eq x b h))))
+        (lambda (h (Eq Bool (eqb x b) false)) (refl Nat (plus C (V b))))
+        (eqb x b)
+        (refl Bool (eqb x b)))
+      (cong Bool Nat (lambda (c Bool) (plus (Bool_rec (lambda (_ Bool) Nat) (S C) C c) (V b)))
+        (eqb x b) (eqb b x) (srt_eqb_sym x b)))))
+
+; 第 1 段の後、V[256 + b] は b の出現回数だけ増えている
+(def srt_p1_cnt
+  (forall (r List) (forall (V (-> Nat Nat)) (forall (b Nat)
+    (Eq Nat (srt_p1V V r (plus 256 b)) (plus (count b r) (V (plus 256 b)))))))
+  (lambda (r List)
+    (List_rec
+      (lambda (r List) (forall (V (-> Nat Nat)) (forall (b Nat)
+        (Eq Nat (srt_p1V V r (plus 256 b)) (plus (count b r) (V (plus 256 b)))))))
+      (lambda ((V (-> Nat Nat)) (b Nat)) (refl Nat (V (plus 256 b))))
+      (lambda ((x Nat) (r1 List)
+               (ih (forall (V (-> Nat Nat)) (forall (b Nat)
+                     (Eq Nat (srt_p1V V r1 (plus 256 b)) (plus (count b r1) (V (plus 256 b))))))))
+        (lambda ((V (-> Nat Nat)) (b Nat))
+          (trans Nat
+            (srt_p1V (upd (upd V 0 x) (plus 256 x) (S (V (plus 256 x)))) r1 (plus 256 b))
+            (plus (count b r1) (iteN (eqb x b) (S (V (plus 256 x))) (V (plus 256 b))))
+            (plus (count b (cons x r1)) (V (plus 256 b)))
+            (ih (upd (upd V 0 x) (plus 256 x) (S (V (plus 256 x)))) b)
+            (srt_cnt_step (lambda (n Nat) (V (plus 256 n))) (count b r1) x b))))
+      r)))
+
+; ---------------------------------------------------------------------------
+;  第 2 段: 書き出す
+; ---------------------------------------------------------------------------
+
+; 内側の繰り返しを k 周終えたときの変数(1 周ごとに V[2] := k、を入れ子に重ねたもの)
+(def srt_iv (-> (-> Nat Nat) (-> Nat (-> Nat Nat)))
+  (lambda ((U (-> Nat Nat)) (k Nat))
+    (Nat_rec (lambda (_ Nat) (-> (-> Nat Nat) (-> Nat Nat)))
+      (lambda (W (-> Nat Nat)) (upd W 2 O))
+      (lambda ((k1 Nat) (ih (-> (-> Nat Nat) (-> Nat Nat))))
+        (lambda (W (-> Nat Nat)) (ih (upd W 2 (S k1)))))
+      k U)))
+
+; テープに v を k 個積む(新しい順のテープへ 1 個ずつ)
+(def srt_repT (-> Nat (-> Nat (-> List List)))
+  (lambda ((v Nat) (k Nat) (out List))
+    (Nat_rec (lambda (_ Nat) (-> List List))
+      (lambda (o List) o)
+      (lambda ((k1 Nat) (ih (-> List List))) (lambda (o List) (ih (cons v o))))
+      k out)))
+
+; 内側の繰り返し: V[2] = k から、v = V[1] を k 個書く
+(def srt_inner_ok
+  (forall (k Nat) (forall (U (-> Nat Nat)) (forall (i List) (forall (out List) (forall (g Nat)
+    (-> (Eq Bool (leb (S k) g) true)
+      (Eq WS (exec srt_inner g (ws (upd U 2 k) i out going))
+             (ws (srt_iv U k) i (srt_repT (U 1) k out) going))))))))
+  (lambda (k Nat)
+    (Nat_rec
+      (lambda (k Nat) (forall (U (-> Nat Nat)) (forall (i List) (forall (out List) (forall (g Nat)
+        (-> (Eq Bool (leb (S k) g) true)
+          (Eq WS (exec srt_inner g (ws (upd U 2 k) i out going))
+                 (ws (srt_iv U k) i (srt_repT (U 1) k out) going))))))))
+      (lambda ((U (-> Nat Nat)) (i List) (out List) (g Nat))
+        (Nat_rec
+          (lambda (g Nat) (-> (Eq Bool (leb (S O) g) true)
+            (Eq WS (exec srt_inner g (ws (upd U 2 O) i out going))
+                   (ws (srt_iv U O) i (srt_repT (U 1) O out) going))))
+          (lambda (hg (Eq Bool false true))
+            (absurdB (Eq WS (exec srt_inner O (ws (upd U 2 O) i out going))
+                            (ws (srt_iv U O) i (srt_repT (U 1) O out) going))
+                     (eq_sym Bool false true hg)))
+          (lambda ((g1 Nat) (_ (-> (Eq Bool (leb (S O) g1) true)
+                                 (Eq WS (exec srt_inner g1 (ws (upd U 2 O) i out going))
+                                        (ws (srt_iv U O) i (srt_repT (U 1) O out) going)))))
+            (lambda (hg (Eq Bool true true)) (refl WS (ws (upd U 2 O) i out going))))
+          g))
+      (lambda ((k1 Nat)
+               (ih (forall (U (-> Nat Nat)) (forall (i List) (forall (out List) (forall (g Nat)
+                     (-> (Eq Bool (leb (S k1) g) true)
+                       (Eq WS (exec srt_inner g (ws (upd U 2 k1) i out going))
+                              (ws (srt_iv U k1) i (srt_repT (U 1) k1 out) going)))))))))
+        (lambda ((U (-> Nat Nat)) (i List) (out List) (g Nat))
+          (Nat_rec
+            (lambda (g Nat) (-> (Eq Bool (leb (S (S k1)) g) true)
+              (Eq WS (exec srt_inner g (ws (upd U 2 (S k1)) i out going))
+                     (ws (srt_iv U (S k1)) i (srt_repT (U 1) (S k1) out) going))))
+            (lambda (hg (Eq Bool false true))
+              (absurdB (Eq WS (exec srt_inner O (ws (upd U 2 (S k1)) i out going))
+                              (ws (srt_iv U (S k1)) i (srt_repT (U 1) (S k1) out) going))
+                       (eq_sym Bool false true hg)))
+            (lambda ((g1 Nat) (_ (-> (Eq Bool (leb (S (S k1)) g1) true)
+                                   (Eq WS (exec srt_inner g1 (ws (upd U 2 (S k1)) i out going))
+                                          (ws (srt_iv U (S k1)) i (srt_repT (U 1) (S k1) out) going)))))
+              (lambda (hg (Eq Bool (leb (S k1) g1) true))
+                (ih (upd U 2 (S k1)) i (cons (U 1) out) g1 hg)))
+            g)))
+      k)))
+
+; 2 番以外の変数は内側の繰り返しで変わらない
+(def srt_iv_other
+  (forall (k Nat) (forall (U (-> Nat Nat)) (forall (x Nat)
+    (-> (Eq Bool (eqb 2 x) false) (Eq Nat (srt_iv U k x) (U x))))))
+  (lambda (k Nat)
+    (Nat_rec
+      (lambda (k Nat) (forall (U (-> Nat Nat)) (forall (x Nat)
+        (-> (Eq Bool (eqb 2 x) false) (Eq Nat (srt_iv U k x) (U x))))))
+      (lambda ((U (-> Nat Nat)) (x Nat) (h (Eq Bool (eqb 2 x) false)))
+        (get_upd_other U 2 x O h))
+      (lambda ((k1 Nat) (ih (forall (U (-> Nat Nat)) (forall (x Nat)
+                 (-> (Eq Bool (eqb 2 x) false) (Eq Nat (srt_iv U k1 x) (U x)))))))
+        (lambda ((U (-> Nat Nat)) (x Nat) (h (Eq Bool (eqb 2 x) false)))
+          (trans Nat (srt_iv (upd U 2 (S k1)) k1 x) (upd U 2 (S k1) x) (U x)
+            (ih (upd U 2 (S k1)) x h)
+            (get_upd_other U 2 x (S k1) h))))
+      k)))
+
+; v を k 個並べて L の前に付ける
+(def srt_rep (-> Nat (-> Nat (-> List List)))
+  (lambda ((v Nat) (k Nat) (L List))
+    (Nat_rec (lambda (_ Nat) List) L (lambda ((k1 Nat) (ih List)) (cons v ih)) k)))
+
+; 出力(書いた順): v, v+1, …, v+r-1 をそれぞれ cnt 個ずつ
+(def srt_seg (-> (-> Nat Nat) (-> Nat (-> Nat List)))
+  (lambda ((cnt (-> Nat Nat)) (v Nat) (r Nat))
+    (Nat_rec (lambda (_ Nat) (-> Nat List))
+      (lambda (w Nat) nil)
+      (lambda ((r1 Nat) (ih (-> Nat List))) (lambda (w Nat) (srt_rep w (cnt w) (ih (S w)))))
+      r v)))
+
+(def srt_ra_rep
+  (forall (v Nat) (forall (k Nat) (forall (L List) (forall (out List)
+    (Eq List (rev_app (srt_rep v k L) out) (rev_app L (srt_repT v k out)))))))
+  (lambda ((v Nat) (k Nat) (L List))
+    (Nat_rec
+      (lambda (k Nat) (forall (out List) (Eq List (rev_app (srt_rep v k L) out) (rev_app L (srt_repT v k out)))))
+      (lambda (out List) (refl List (rev_app L out)))
+      (lambda ((k1 Nat) (ih (forall (out List) (Eq List (rev_app (srt_rep v k1 L) out) (rev_app L (srt_repT v k1 out))))))
+        (lambda (out List) (ih (cons v out))))
+      k)))
+
+(def srt_rest Cm
+  (seq (assign 1 (ebin oadd (enum 1) (evar 1))) (assign 3 (ebin osub (evar 3) (enum 1)))))
+
+; 外側の繰り返しの不変条件
+(def srt_outer_ok
+  (forall (cnt (-> Nat Nat)) (forall (N Nat)
+  (-> (forall (b Nat) (Eq Bool (leb (cnt b) N) true))
+  (forall (r Nat) (forall (v Nat) (forall (W (-> Nat Nat)) (forall (i List) (forall (out List) (forall (g Nat)
+    (-> (forall (b Nat) (Eq Nat (W (plus 256 b)) (cnt b)))
+      (-> (Eq Bool (leb (plus r (S N)) g) true)
+        (Eq Obs (wobs (exec srt_outer g (ws (upd (upd W 1 v) 3 r) i out going)))
+                (obs (rev_app (srt_seg cnt v r) out) true)))))))))))))
+  (lambda ((cnt (-> Nat Nat)) (N Nat) (hN (forall (b Nat) (Eq Bool (leb (cnt b) N) true))) (r Nat))
+    (Nat_rec
+      (lambda (r Nat) (forall (v Nat) (forall (W (-> Nat Nat)) (forall (i List) (forall (out List) (forall (g Nat)
+        (-> (forall (b Nat) (Eq Nat (W (plus 256 b)) (cnt b)))
+          (-> (Eq Bool (leb (plus r (S N)) g) true)
+            (Eq Obs (wobs (exec srt_outer g (ws (upd (upd W 1 v) 3 r) i out going)))
+                    (obs (rev_app (srt_seg cnt v r) out) true))))))))))
+      ; r = 0: 繰り返しを抜ける
+      (lambda ((v Nat) (W (-> Nat Nat)) (i List) (out List) (g Nat)
+               (hW (forall (b Nat) (Eq Nat (W (plus 256 b)) (cnt b)))))
+        (Nat_rec
+          (lambda (g Nat) (-> (Eq Bool (leb (S N) g) true)
+            (Eq Obs (wobs (exec srt_outer g (ws (upd (upd W 1 v) 3 O) i out going)))
+                    (obs (rev_app (srt_seg cnt v O) out) true))))
+          (lambda (hg (Eq Bool false true))
+            (absurdB (Eq Obs (wobs (exec srt_outer O (ws (upd (upd W 1 v) 3 O) i out going)))
+                             (obs (rev_app (srt_seg cnt v O) out) true))
+                     (eq_sym Bool false true hg)))
+          (lambda ((g1 Nat) (_ (-> (Eq Bool (leb (S N) g1) true)
+                                 (Eq Obs (wobs (exec srt_outer g1 (ws (upd (upd W 1 v) 3 O) i out going)))
+                                         (obs (rev_app (srt_seg cnt v O) out) true)))))
+            (lambda (hg (Eq Bool (leb N g1) true)) (refl Obs (obs out true))))
+          g))
+      (lambda ((r1 Nat)
+               (ih (forall (v Nat) (forall (W (-> Nat Nat)) (forall (i List) (forall (out List) (forall (g Nat)
+                     (-> (forall (b Nat) (Eq Nat (W (plus 256 b)) (cnt b)))
+                       (-> (Eq Bool (leb (plus r1 (S N)) g) true)
+                         (Eq Obs (wobs (exec srt_outer g (ws (upd (upd W 1 v) 3 r1) i out going)))
+                                 (obs (rev_app (srt_seg cnt v r1) out) true)))))))))))
+        (lambda ((v Nat) (W (-> Nat Nat)) (i List) (out List) (g Nat)
+                 (hW (forall (b Nat) (Eq Nat (W (plus 256 b)) (cnt b)))))
+          (Nat_rec
+            (lambda (g Nat) (-> (Eq Bool (leb (plus (S r1) (S N)) g) true)
+              (Eq Obs (wobs (exec srt_outer g (ws (upd (upd W 1 v) 3 (S r1)) i out going)))
+                      (obs (rev_app (srt_seg cnt v (S r1)) out) true))))
+            (lambda (hg (Eq Bool false true))
+              (absurdB (Eq Obs (wobs (exec srt_outer O (ws (upd (upd W 1 v) 3 (S r1)) i out going)))
+                               (obs (rev_app (srt_seg cnt v (S r1)) out) true))
+                       (eq_sym Bool false true hg)))
+            (lambda ((g1 Nat) (_ (-> (Eq Bool (leb (plus (S r1) (S N)) g1) true)
+                                   (Eq Obs (wobs (exec srt_outer g1 (ws (upd (upd W 1 v) 3 (S r1)) i out going)))
+                                           (obs (rev_app (srt_seg cnt v (S r1)) out) true)))))
+              (lambda (hg (Eq Bool (leb (plus r1 (S N)) g1) true))
+                ; 1 周: 内側の繰り返しで v を W[256+v] 個書く(srt_inner_ok)。
+                ; その後の v := 1 + v、r := r - 1 は内側の後の変数を読むので、2 番以外は変わらないこと
+                ; (srt_iv_other)で v と S r1 に書き換え、残り r1 周は帰納法の仮定
+                (trans Obs
+                  (wobs (andThen
+                          (andThen (exec srt_inner g1 (ws (upd (upd (upd W 1 v) 3 (S r1)) 2 (W (plus 256 v))) i out going))
+                                   (exec srt_rest g1))
+                          (exec srt_outer g1)))
+                  (wobs (exec srt_outer g1
+                          (ws (upd (upd (srt_iv (upd (upd W 1 v) 3 (S r1)) (W (plus 256 v))) 1
+                                        (S (srt_iv (upd (upd W 1 v) 3 (S r1)) (W (plus 256 v)) 1)))
+                                   3 (monus (srt_iv (upd (upd W 1 v) 3 (S r1)) (W (plus 256 v)) 3) 1))
+                              i (srt_repT v (W (plus 256 v)) out) going)))
+                  (obs (rev_app (srt_seg cnt v (S r1)) out) true)
+                  (cong WS Obs
+                    (lambda (w WS) (wobs (andThen (andThen w (exec srt_rest g1)) (exec srt_outer g1))))
+                    (exec srt_inner g1 (ws (upd (upd (upd W 1 v) 3 (S r1)) 2 (W (plus 256 v))) i out going))
+                    (ws (srt_iv (upd (upd W 1 v) 3 (S r1)) (W (plus 256 v))) i (srt_repT v (W (plus 256 v)) out) going)
+                    (srt_inner_ok (W (plus 256 v)) (upd (upd W 1 v) 3 (S r1)) i out g1
+                      (srt_leb_rw (W (plus 256 v)) (cnt v) g1 (hW v)
+                        (srt_leb_trans (S (cnt v)) (S N) g1 (hN v)
+                          (srt_leb_trans (S N) (plus r1 (S N)) g1
+                            (leb_plus_l r1 (S N) (S N) (leb_n_n (S N))) hg)))))
+                  (trans Obs
+                    (wobs (exec srt_outer g1
+                            (ws (upd (upd (srt_iv (upd (upd W 1 v) 3 (S r1)) (W (plus 256 v))) 1
+                                          (S (srt_iv (upd (upd W 1 v) 3 (S r1)) (W (plus 256 v)) 1)))
+                                     3 (monus (srt_iv (upd (upd W 1 v) 3 (S r1)) (W (plus 256 v)) 3) 1))
+                                i (srt_repT v (W (plus 256 v)) out) going)))
+                    (wobs (exec srt_outer g1
+                            (ws (upd (upd (srt_iv (upd (upd W 1 v) 3 (S r1)) (W (plus 256 v))) 1 (S v))
+                                     3 (monus (srt_iv (upd (upd W 1 v) 3 (S r1)) (W (plus 256 v)) 3) 1))
+                                i (srt_repT v (W (plus 256 v)) out) going)))
+                    (obs (rev_app (srt_seg cnt v (S r1)) out) true)
+                    (cong Nat Obs
+                      (lambda (p Nat)
+                        (wobs (exec srt_outer g1
+                                (ws (upd (upd (srt_iv (upd (upd W 1 v) 3 (S r1)) (W (plus 256 v))) 1 (S p))
+                                         3 (monus (srt_iv (upd (upd W 1 v) 3 (S r1)) (W (plus 256 v)) 3) 1))
+                                    i (srt_repT v (W (plus 256 v)) out) going))))
+                      (srt_iv (upd (upd W 1 v) 3 (S r1)) (W (plus 256 v)) 1) v
+                      (srt_iv_other (W (plus 256 v)) (upd (upd W 1 v) 3 (S r1)) 1 (refl Bool false)))
+                    (trans Obs
+                      (wobs (exec srt_outer g1
+                              (ws (upd (upd (srt_iv (upd (upd W 1 v) 3 (S r1)) (W (plus 256 v))) 1 (S v))
+                                       3 (monus (srt_iv (upd (upd W 1 v) 3 (S r1)) (W (plus 256 v)) 3) 1))
+                                  i (srt_repT v (W (plus 256 v)) out) going)))
+                      (wobs (exec srt_outer g1
+                              (ws (upd (upd (srt_iv (upd (upd W 1 v) 3 (S r1)) (W (plus 256 v))) 1 (S v)) 3 r1)
+                                  i (srt_repT v (W (plus 256 v)) out) going)))
+                      (obs (rev_app (srt_seg cnt v (S r1)) out) true)
+                      (cong Nat Obs
+                        (lambda (q Nat)
+                          (wobs (exec srt_outer g1
+                                  (ws (upd (upd (srt_iv (upd (upd W 1 v) 3 (S r1)) (W (plus 256 v))) 1 (S v))
+                                           3 (monus q 1))
+                                      i (srt_repT v (W (plus 256 v)) out) going))))
+                        (srt_iv (upd (upd W 1 v) 3 (S r1)) (W (plus 256 v)) 3) (S r1)
+                        (srt_iv_other (W (plus 256 v)) (upd (upd W 1 v) 3 (S r1)) 3 (refl Bool false)))
+                      (trans Obs
+                        (wobs (exec srt_outer g1
+                                (ws (upd (upd (srt_iv (upd (upd W 1 v) 3 (S r1)) (W (plus 256 v))) 1 (S v)) 3 r1)
+                                    i (srt_repT v (W (plus 256 v)) out) going)))
+                        (obs (rev_app (srt_seg cnt (S v) r1) (srt_repT v (W (plus 256 v)) out)) true)
+                        (obs (rev_app (srt_seg cnt v (S r1)) out) true)
+                        (ih (S v) (srt_iv (upd (upd W 1 v) 3 (S r1)) (W (plus 256 v))) i
+                            (srt_repT v (W (plus 256 v)) out) g1
+                            (lambda (b Nat)
+                              (trans Nat
+                                (srt_iv (upd (upd W 1 v) 3 (S r1)) (W (plus 256 v)) (plus 256 b))
+                                (W (plus 256 b))
+                                (cnt b)
+                                (srt_iv_other (W (plus 256 v)) (upd (upd W 1 v) 3 (S r1)) (plus 256 b) (refl Bool false))
+                                (hW b)))
+                            hg)
+                        (trans Obs
+                          (obs (rev_app (srt_seg cnt (S v) r1) (srt_repT v (W (plus 256 v)) out)) true)
+                          (obs (rev_app (srt_seg cnt (S v) r1) (srt_repT v (cnt v) out)) true)
+                          (obs (rev_app (srt_seg cnt v (S r1)) out) true)
+                          (cong Nat Obs
+                            (lambda (n Nat) (obs (rev_app (srt_seg cnt (S v) r1) (srt_repT v n out)) true))
+                            (W (plus 256 v)) (cnt v) (hW v))
+                          (cong List Obs (lambda (t List) (obs t true))
+                            (rev_app (srt_seg cnt (S v) r1) (srt_repT v (cnt v) out))
+                            (rev_app (srt_seg cnt v (S r1)) out)
+                            (eq_sym List
+                              (rev_app (srt_rep v (cnt v) (srt_seg cnt (S v) r1)) out)
+                              (rev_app (srt_seg cnt (S v) r1) (srt_repT v (cnt v) out))
+                              (srt_ra_rep v (cnt v) (srt_seg cnt (S v) r1) out))))))))))
+            g)))
+      r)))
+
+; ---------------------------------------------------------------------------
+;  出力の性質: 昇順と、値ごとの個数
+; ---------------------------------------------------------------------------
+
+; 新しい順のテープを反転すると書いた順: rev (rev_app L a) = rev_app a L
+(def srt_rr (forall (L List) (forall (a List) (Eq List (rev_app (rev_app L a) nil) (rev_app a L))))
+  (lambda (L List)
+    (List_rec (lambda (L List) (forall (a List) (Eq List (rev_app (rev_app L a) nil) (rev_app a L))))
+      (lambda (a List) (refl List (rev_app a nil)))
+      (lambda ((x Nat) (r List) (ih (forall (a List) (Eq List (rev_app (rev_app r a) nil) (rev_app a r)))))
+        (lambda (a List) (ih (cons x a))))
+      L)))
+
+; 先頭(あれば)が v 以上
+(def srt_hd (-> Nat (-> List Bool))
+  (lambda ((v Nat) (l List))
+    (List_rec (lambda (_ List) Bool) true (lambda ((b Nat) (t List) (_ Bool)) (leb v b)) l)))
+
+(def srt_hd_pred (forall (v Nat) (forall (l List) (-> (Eq Bool (srt_hd (S v) l) true) (Eq Bool (srt_hd v l) true))))
+  (lambda ((v Nat) (l List))
+    (List_rec (lambda (l List) (-> (Eq Bool (srt_hd (S v) l) true) (Eq Bool (srt_hd v l) true)))
+      (lambda (h (Eq Bool true true)) h)
+      (lambda ((b Nat) (t List) (_ (-> (Eq Bool (srt_hd (S v) t) true) (Eq Bool (srt_hd v t) true))))
+        (lambda (h (Eq Bool (leb (S v) b) true)) (leb_mono_pred v b h)))
+      l)))
+
+; L が昇順で先頭が S v 以上なら、v を k 個前に付けても昇順で先頭は v 以上
+(def srt_rep_sorted
+  (forall (v Nat) (forall (k Nat) (forall (L List)
+    (-> (Eq Bool (and (sorted L) (srt_hd (S v) L)) true)
+      (Eq Bool (and (sorted (srt_rep v k L)) (srt_hd v (srt_rep v k L))) true)))))
+  (lambda ((v Nat) (k Nat) (L List) (h (Eq Bool (and (sorted L) (srt_hd (S v) L)) true)))
+    (Nat_rec
+      (lambda (k Nat) (Eq Bool (and (sorted (srt_rep v k L)) (srt_hd v (srt_rep v k L))) true))
+      (srt_and_intro (sorted L) (srt_hd v L)
+        (and_elim_l (sorted L) (srt_hd (S v) L) h)
+        (srt_hd_pred v L (and_elim_r (sorted L) (srt_hd (S v) L) h)))
+      (lambda ((k1 Nat) (ih (Eq Bool (and (sorted (srt_rep v k1 L)) (srt_hd v (srt_rep v k1 L))) true)))
+        (srt_and_intro (and (srt_hd v (srt_rep v k1 L)) (sorted (srt_rep v k1 L))) (leb v v)
+          (srt_and_intro (srt_hd v (srt_rep v k1 L)) (sorted (srt_rep v k1 L))
+            (and_elim_r (sorted (srt_rep v k1 L)) (srt_hd v (srt_rep v k1 L)) ih)
+            (and_elim_l (sorted (srt_rep v k1 L)) (srt_hd v (srt_rep v k1 L)) ih))
+          (leb_n_n v)))
+      k)))
+
+(def srt_seg_sorted
+  (forall (cnt (-> Nat Nat)) (forall (r Nat) (forall (v Nat)
+    (Eq Bool (and (sorted (srt_seg cnt v r)) (srt_hd v (srt_seg cnt v r))) true))))
+  (lambda ((cnt (-> Nat Nat)) (r Nat))
+    (Nat_rec
+      (lambda (r Nat) (forall (v Nat) (Eq Bool (and (sorted (srt_seg cnt v r)) (srt_hd v (srt_seg cnt v r))) true)))
+      (lambda (v Nat) (refl Bool true))
+      (lambda ((r1 Nat) (ih (forall (v Nat) (Eq Bool (and (sorted (srt_seg cnt v r1)) (srt_hd v (srt_seg cnt v r1))) true))))
+        (lambda (v Nat) (srt_rep_sorted v (cnt v) (srt_seg cnt (S v) r1) (ih (S v)))))
+      r)))
+
+; x が v, v+1, …, v+r-1 のどれかか
+(def srt_inr (-> Nat (-> Nat (-> Nat Bool)))
+  (lambda ((v Nat) (r Nat) (x Nat))
+    (Nat_rec (lambda (_ Nat) (-> Nat Bool))
+      (lambda (w Nat) false)
+      (lambda ((r1 Nat) (ih (-> Nat Bool))) (lambda (w Nat) (Bool_rec (lambda (_ Bool) Bool) true (ih (S w)) (eqb x w))))
+      r v)))
+
+(def srt_count_rep_t
+  (forall (x Nat) (forall (v Nat) (forall (k Nat) (forall (L List)
+    (-> (Eq Bool (eqb x v) true) (Eq Nat (count x (srt_rep v k L)) (plus k (count x L))))))))
+  (lambda ((x Nat) (v Nat) (k Nat) (L List) (h (Eq Bool (eqb x v) true)))
+    (Nat_rec
+      (lambda (k Nat) (Eq Nat (count x (srt_rep v k L)) (plus k (count x L))))
+      (refl Nat (count x L))
+      (lambda ((k1 Nat) (ih (Eq Nat (count x (srt_rep v k1 L)) (plus k1 (count x L)))))
+        (trans Nat
+          (count x (cons v (srt_rep v k1 L)))
+          (S (count x (srt_rep v k1 L)))
+          (S (plus k1 (count x L)))
+          (cong Bool Nat
+            (lambda (c Bool) (Bool_rec (lambda (_ Bool) Nat) (S (count x (srt_rep v k1 L))) (count x (srt_rep v k1 L)) c))
+            (eqb x v) true h)
+          (cong Nat Nat (lambda (z Nat) (S z)) (count x (srt_rep v k1 L)) (plus k1 (count x L)) ih)))
+      k)))
+
+(def srt_count_rep_f
+  (forall (x Nat) (forall (v Nat) (forall (k Nat) (forall (L List)
+    (-> (Eq Bool (eqb x v) false) (Eq Nat (count x (srt_rep v k L)) (count x L)))))))
+  (lambda ((x Nat) (v Nat) (k Nat) (L List) (h (Eq Bool (eqb x v) false)))
+    (Nat_rec
+      (lambda (k Nat) (Eq Nat (count x (srt_rep v k L)) (count x L)))
+      (refl Nat (count x L))
+      (lambda ((k1 Nat) (ih (Eq Nat (count x (srt_rep v k1 L)) (count x L))))
+        (trans Nat
+          (count x (cons v (srt_rep v k1 L)))
+          (count x (srt_rep v k1 L))
+          (count x L)
+          (cong Bool Nat
+            (lambda (c Bool) (Bool_rec (lambda (_ Bool) Nat) (S (count x (srt_rep v k1 L))) (count x (srt_rep v k1 L)) c))
+            (eqb x v) false h)
+          ih))
+      k)))
+
+; x < v ならば x は v 以上の範囲にない
+(def srt_inr_below
+  (forall (r Nat) (forall (v Nat) (forall (x Nat) (-> (Eq Bool (lt x v) true) (Eq Bool (srt_inr v r x) false)))))
+  (lambda (r Nat)
+    (Nat_rec
+      (lambda (r Nat) (forall (v Nat) (forall (x Nat) (-> (Eq Bool (lt x v) true) (Eq Bool (srt_inr v r x) false)))))
+      (lambda ((v Nat) (x Nat) (h (Eq Bool (lt x v) true))) (refl Bool false))
+      (lambda ((r1 Nat) (ih (forall (v Nat) (forall (x Nat) (-> (Eq Bool (lt x v) true) (Eq Bool (srt_inr v r1 x) false))))))
+        (lambda ((v Nat) (x Nat) (h (Eq Bool (lt x v) true)))
+          (trans Bool
+            (Bool_rec (lambda (_ Bool) Bool) true (srt_inr (S v) r1 x) (eqb x v))
+            (srt_inr (S v) r1 x)
+            false
+            (cong Bool Bool (lambda (c Bool) (Bool_rec (lambda (_ Bool) Bool) true (srt_inr (S v) r1 x) c))
+              (eqb x v) false
+              (trans Bool (eqb x v) (eqb v x) false (srt_eqb_sym x v) (lt_to_neq x v h)))
+            (ih (S v) x (lt_S x v h)))))
+      r)))
+
+; v ≤ y < r + v ならば y は範囲にある
+(def srt_inr_in
+  (forall (r Nat) (forall (v Nat) (forall (y Nat)
+    (-> (Eq Bool (leb v y) true) (-> (Eq Bool (lt y (plus r v)) true) (Eq Bool (srt_inr v r y) true))))))
+  (lambda (r Nat)
+    (Nat_rec
+      (lambda (r Nat) (forall (v Nat) (forall (y Nat)
+        (-> (Eq Bool (leb v y) true) (-> (Eq Bool (lt y (plus r v)) true) (Eq Bool (srt_inr v r y) true))))))
+      (lambda ((v Nat) (y Nat) (h1 (Eq Bool (leb v y) true)) (h2 (Eq Bool (lt y v) true)))
+        (absurdB (Eq Bool false true)
+          (trans Bool true (leb (S y) v) false (eq_sym Bool (leb (S y) v) true h2) (srt_leb_lt_false v y h1))))
+      (lambda ((r1 Nat) (ih (forall (v Nat) (forall (y Nat)
+                 (-> (Eq Bool (leb v y) true) (-> (Eq Bool (lt y (plus r1 v)) true) (Eq Bool (srt_inr v r1 y) true)))))))
+        (lambda ((v Nat) (y Nat) (h1 (Eq Bool (leb v y) true)) (h2 (Eq Bool (lt y (S (plus r1 v))) true)))
+          (Bool_rec
+            (lambda (c Bool)
+              (-> (Eq Bool (eqb y v) c)
+                (Eq Bool (Bool_rec (lambda (_ Bool) Bool) true (srt_inr (S v) r1 y) c) true)))
+            (lambda (e (Eq Bool (eqb y v) true)) (refl Bool true))
+            (lambda (e (Eq Bool (eqb y v) false))
+              (ih (S v) y (srt_leb_neq v y h1 e)
+                (trans Bool (lt y (plus r1 (S v))) (lt y (S (plus r1 v))) true
+                  (cong Nat Bool (lambda (n Nat) (lt y n)) (plus r1 (S v)) (S (plus r1 v)) (plus_n_S r1 v))
+                  h2)))
+            (eqb y v)
+            (refl Bool (eqb y v)))))
+      r)))
+
+; x の出現回数: 範囲にあれば cnt x、なければ 0
+(def srt_count_seg
+  (forall (cnt (-> Nat Nat)) (forall (r Nat) (forall (v Nat) (forall (x Nat)
+    (Eq Nat (count x (srt_seg cnt v r)) (Bool_rec (lambda (_ Bool) Nat) (cnt x) O (srt_inr v r x)))))))
+  (lambda ((cnt (-> Nat Nat)) (r Nat))
+    (Nat_rec
+      (lambda (r Nat) (forall (v Nat) (forall (x Nat)
+        (Eq Nat (count x (srt_seg cnt v r)) (Bool_rec (lambda (_ Bool) Nat) (cnt x) O (srt_inr v r x))))))
+      (lambda ((v Nat) (x Nat)) (refl Nat O))
+      (lambda ((r1 Nat) (ih (forall (v Nat) (forall (x Nat)
+                 (Eq Nat (count x (srt_seg cnt v r1)) (Bool_rec (lambda (_ Bool) Nat) (cnt x) O (srt_inr v r1 x)))))))
+        (lambda ((v Nat) (x Nat))
+          (Bool_rec
+            (lambda (c Bool)
+              (-> (Eq Bool (eqb x v) c)
+                (Eq Nat (count x (srt_rep v (cnt v) (srt_seg cnt (S v) r1)))
+                        (Bool_rec (lambda (_ Bool) Nat) (cnt x) O
+                          (Bool_rec (lambda (_ Bool) Bool) true (srt_inr (S v) r1 x) (eqb x v))))))
+            ; x = v: v の cnt v 個と、残りの範囲(v より上)には現れない
+            (lambda (h (Eq Bool (eqb x v) true))
+              (trans Nat
+                (count x (srt_rep v (cnt v) (srt_seg cnt (S v) r1)))
+                (plus (cnt v) (count x (srt_seg cnt (S v) r1)))
+                (Bool_rec (lambda (_ Bool) Nat) (cnt x) O
+                  (Bool_rec (lambda (_ Bool) Bool) true (srt_inr (S v) r1 x) (eqb x v)))
+                (srt_count_rep_t x v (cnt v) (srt_seg cnt (S v) r1) h)
+                (trans Nat
+                  (plus (cnt v) (count x (srt_seg cnt (S v) r1)))
+                  (plus (cnt v) (Bool_rec (lambda (_ Bool) Nat) (cnt x) O (srt_inr (S v) r1 x)))
+                  (Bool_rec (lambda (_ Bool) Nat) (cnt x) O
+                    (Bool_rec (lambda (_ Bool) Bool) true (srt_inr (S v) r1 x) (eqb x v)))
+                  (cong Nat Nat (lambda (n Nat) (plus (cnt v) n))
+                    (count x (srt_seg cnt (S v) r1))
+                    (Bool_rec (lambda (_ Bool) Nat) (cnt x) O (srt_inr (S v) r1 x))
+                    (ih (S v) x))
+                  (trans Nat
+                    (plus (cnt v) (Bool_rec (lambda (_ Bool) Nat) (cnt x) O (srt_inr (S v) r1 x)))
+                    (plus (cnt v) O)
+                    (Bool_rec (lambda (_ Bool) Nat) (cnt x) O
+                      (Bool_rec (lambda (_ Bool) Bool) true (srt_inr (S v) r1 x) (eqb x v)))
+                    (cong Bool Nat (lambda (c Bool) (plus (cnt v) (Bool_rec (lambda (_ Bool) Nat) (cnt x) O c)))
+                      (srt_inr (S v) r1 x) false
+                      (srt_inr_below r1 (S v) x
+                        (trans Bool (leb x v) (leb v v) true
+                          (cong Nat Bool (lambda (n Nat) (leb n v)) x v (srt_eqb_eq x v h))
+                          (leb_n_n v))))
+                    (trans Nat (plus (cnt v) O) (cnt v)
+                      (Bool_rec (lambda (_ Bool) Nat) (cnt x) O
+                        (Bool_rec (lambda (_ Bool) Bool) true (srt_inr (S v) r1 x) (eqb x v)))
+                      (plus_n_O (cnt v))
+                      (trans Nat (cnt v) (cnt x)
+                        (Bool_rec (lambda (_ Bool) Nat) (cnt x) O
+                          (Bool_rec (lambda (_ Bool) Bool) true (srt_inr (S v) r1 x) (eqb x v)))
+                        (cong Nat Nat cnt v x (eq_sym Nat x v (srt_eqb_eq x v h)))
+                        (eq_sym Nat
+                          (Bool_rec (lambda (_ Bool) Nat) (cnt x) O
+                            (Bool_rec (lambda (_ Bool) Bool) true (srt_inr (S v) r1 x) (eqb x v)))
+                          (cnt x)
+                          (cong Bool Nat
+                            (lambda (c Bool) (Bool_rec (lambda (_ Bool) Nat) (cnt x) O
+                              (Bool_rec (lambda (_ Bool) Bool) true (srt_inr (S v) r1 x) c)))
+                            (eqb x v) true h))))))))
+            ; x ≠ v: 残りの範囲の個数そのもの
+            (lambda (h (Eq Bool (eqb x v) false))
+              (trans Nat
+                (count x (srt_rep v (cnt v) (srt_seg cnt (S v) r1)))
+                (count x (srt_seg cnt (S v) r1))
+                (Bool_rec (lambda (_ Bool) Nat) (cnt x) O
+                  (Bool_rec (lambda (_ Bool) Bool) true (srt_inr (S v) r1 x) (eqb x v)))
+                (srt_count_rep_f x v (cnt v) (srt_seg cnt (S v) r1) h)
+                (trans Nat
+                  (count x (srt_seg cnt (S v) r1))
+                  (Bool_rec (lambda (_ Bool) Nat) (cnt x) O (srt_inr (S v) r1 x))
+                  (Bool_rec (lambda (_ Bool) Nat) (cnt x) O
+                    (Bool_rec (lambda (_ Bool) Bool) true (srt_inr (S v) r1 x) (eqb x v)))
+                  (ih (S v) x)
+                  (eq_sym Nat
+                    (Bool_rec (lambda (_ Bool) Nat) (cnt x) O
+                      (Bool_rec (lambda (_ Bool) Bool) true (srt_inr (S v) r1 x) (eqb x v)))
+                    (Bool_rec (lambda (_ Bool) Nat) (cnt x) O (srt_inr (S v) r1 x))
+                    (cong Bool Nat
+                      (lambda (c Bool) (Bool_rec (lambda (_ Bool) Nat) (cnt x) O
+                        (Bool_rec (lambda (_ Bool) Bool) true (srt_inr (S v) r1 x) c)))
+                      (eqb x v) false h)))))
+            (eqb x v)
+            (refl Bool (eqb x v)))))
+      r)))
+
+; 入力はバイト列なので、1..255 の外の値は現れない
+(def srt_bytes_zero
+  (forall (l List) (forall (x Nat)
+    (-> (Eq Bool (bytes l) true) (-> (Eq Bool (srt_inr 1 255 x) false) (Eq Nat (count x l) O)))))
+  (lambda (l List)
+    (List_rec
+      (lambda (l List) (forall (x Nat)
+        (-> (Eq Bool (bytes l) true) (-> (Eq Bool (srt_inr 1 255 x) false) (Eq Nat (count x l) O)))))
+      (lambda ((x Nat) (h (Eq Bool true true)) (hx (Eq Bool (srt_inr 1 255 x) false))) (refl Nat O))
+      (lambda ((y Nat) (r List)
+               (ih (forall (x Nat)
+                     (-> (Eq Bool (bytes r) true) (-> (Eq Bool (srt_inr 1 255 x) false) (Eq Nat (count x r) O))))))
+        (lambda ((x Nat) (h (Eq Bool (and (and (lt O y) (lt y 256)) (bytes r)) true))
+                 (hx (Eq Bool (srt_inr 1 255 x) false)))
+          (trans Nat
+            (count x (cons y r))
+            (count x r)
+            O
+            (cong Bool Nat
+              (lambda (c Bool) (Bool_rec (lambda (_ Bool) Nat) (S (count x r)) (count x r) c))
+              (eqb x y) false
+              (Bool_rec
+                (lambda (c Bool) (-> (Eq Bool (eqb x y) c) (Eq Bool (eqb x y) false)))
+                ; x = y なら x は範囲にあるので矛盾
+                (lambda (e (Eq Bool (eqb x y) true))
+                  (absurdB (Eq Bool (eqb x y) false)
+                    (trans Bool true (srt_inr 1 255 x) false
+                      (eq_sym Bool (srt_inr 1 255 x) true
+                        (trans Bool (srt_inr 1 255 x) (srt_inr 1 255 y) true
+                          (cong Nat Bool (lambda (n Nat) (srt_inr 1 255 n)) x y (srt_eqb_eq x y e))
+                          (srt_inr_in 255 1 y
+                            (and_elim_l (lt O y) (lt y 256) (and_elim_l (and (lt O y) (lt y 256)) (bytes r) h))
+                            (and_elim_r (lt O y) (lt y 256) (and_elim_l (and (lt O y) (lt y 256)) (bytes r) h)))))
+                      hx)))
+                (lambda (e (Eq Bool (eqb x y) false)) e)
+                (eqb x y)
+                (refl Bool (eqb x y))))
+            (ih x (and_elim_r (and (lt O y) (lt y 256)) (bytes r) h) hx))))
+      l)))
+
+; ---------------------------------------------------------------------------
+;  課題の命題
+; ---------------------------------------------------------------------------
+
+; 観測 = obs (rev_app (srt_seg cnt 1 255) nil) true、cnt b = count b inp
+(def srt_obs
+  (forall (inp List) (-> (Eq Bool (bytes inp) true)
+    (Eq Obs (spec (fuel inp) main inp)
+            (obs (rev_app (srt_seg (lambda (b Nat) (count b inp)) 1 255) nil) true))))
+  (lambda ((inp List) (hb (Eq Bool (bytes inp) true)))
+    (trans Obs
+      (wobs (andThen (exec srt_p1 (fuel inp) (ws (upd (lambda (_ Nat) O) 0 (head inp)) (rtl inp) nil going))
+                     (exec (seq (assign 1 (enum 1)) (seq (assign 3 (enum 255)) srt_outer)) (fuel inp))))
+      (wobs (exec srt_outer (fuel inp)
+              (ws (upd (upd (srt_p1V (lambda (_ Nat) O) inp) 1 1) 3 255) nil nil going)))
+      (obs (rev_app (srt_seg (lambda (b Nat) (count b inp)) 1 255) nil) true)
+      (cong WS Obs
+        (lambda (w WS) (wobs (andThen w (exec (seq (assign 1 (enum 1)) (seq (assign 3 (enum 255)) srt_outer)) (fuel inp)))))
+        (exec srt_p1 (fuel inp) (ws (upd (lambda (_ Nat) O) 0 (head inp)) (rtl inp) nil going))
+        (ws (srt_p1V (lambda (_ Nat) O) inp) nil nil going)
+        (srt_p1_ok inp hb (lambda (_ Nat) O) nil (fuel inp)
+          (trans Bool (leb (S (srt_len inp)) (plus (srt_len inp) 256)) (leb (S (srt_len inp)) (S (plus (srt_len inp) 255))) true
+            (cong Nat Bool (lambda (n Nat) (leb (S (srt_len inp)) n))
+              (plus (srt_len inp) 256) (S (plus (srt_len inp) 255)) (plus_n_S (srt_len inp) 255))
+            (srt_leb_plus_r (srt_len inp) 255))))
+      (srt_outer_ok (lambda (b Nat) (count b inp)) (srt_len inp) (lambda (b Nat) (srt_cnt_le inp b))
+        255 1 (srt_p1V (lambda (_ Nat) O) inp) nil nil (fuel inp)
+        (lambda (b Nat) (trans Nat
+          (srt_p1V (lambda (_ Nat) O) inp (plus 256 b))
+          (plus (count b inp) O)
+          (count b inp)
+          (srt_p1_cnt inp (lambda (_ Nat) O) b)
+          (plus_n_O (count b inp))))
+        (trans Bool (leb (plus 255 (S (srt_len inp))) (plus (srt_len inp) 256))
+                    (leb (plus 255 (S (srt_len inp))) (plus 256 (srt_len inp))) true
+          (cong Nat Bool (lambda (n Nat) (leb (plus 255 (S (srt_len inp))) n))
+            (plus (srt_len inp) 256) (plus 256 (srt_len inp)) (plus_comm (srt_len inp) 256))
+          (leb_n_n (plus 256 (srt_len inp))))))))
+
+; 課題の命題のうち、入力の条件を仮定した後の部分(停止・昇順・個数)
+(def srt_goal (-> List (-> Obs Type0))
+  (lambda ((inp List) (o Obs))
+    (both (Eq Bool (oHalted o) true)
+      (both (Eq Bool (sorted (rev (oOut o))) true)
+            (forall (x Nat) (Eq Nat (count x (rev (oOut o))) (count x inp)))))))
+
+; 出力(書いた順)が seg のとき、課題の三つが成り立つ
+(def srt_seg_task
+  (forall (inp List) (-> (Eq Bool (bytes inp) true)
+    (srt_goal inp (obs (rev_app (srt_seg (lambda (b Nat) (count b inp)) 1 255) nil) true))))
+  (lambda ((inp List) (hb (Eq Bool (bytes inp) true)))
+      (lambda (b Bool)
+        (Bool_rec
+          (lambda (b Bool)
+            (Bool_rec (lambda (_ Bool) Type0)
+              (Eq Bool true true)
+              (both (Eq Bool (sorted (rev (rev_app (srt_seg (lambda (b Nat) (count b inp)) 1 255) nil))) true)
+                    (forall (x Nat) (Eq Nat (count x (rev (rev_app (srt_seg (lambda (b Nat) (count b inp)) 1 255) nil)))
+                                            (count x inp))))
+              b))
+          ; 止まっている
+          (refl Bool true)
+          (lambda (b2 Bool)
+            (Bool_rec
+              (lambda (b2 Bool)
+                (Bool_rec (lambda (_ Bool) Type0)
+                  (Eq Bool (sorted (rev (rev_app (srt_seg (lambda (b Nat) (count b inp)) 1 255) nil))) true)
+                  (forall (x Nat) (Eq Nat (count x (rev (rev_app (srt_seg (lambda (b Nat) (count b inp)) 1 255) nil)))
+                                          (count x inp)))
+                  b2))
+              ; 昇順
+              (trans Bool
+                (sorted (rev_app (rev_app (srt_seg (lambda (b Nat) (count b inp)) 1 255) nil) nil))
+                (sorted (srt_seg (lambda (b Nat) (count b inp)) 1 255))
+                true
+                (cong List Bool sorted
+                  (rev_app (rev_app (srt_seg (lambda (b Nat) (count b inp)) 1 255) nil) nil)
+                  (srt_seg (lambda (b Nat) (count b inp)) 1 255)
+                  (srt_rr (srt_seg (lambda (b Nat) (count b inp)) 1 255) nil))
+                (and_elim_l (sorted (srt_seg (lambda (b Nat) (count b inp)) 1 255))
+                            (srt_hd 1 (srt_seg (lambda (b Nat) (count b inp)) 1 255))
+                            (srt_seg_sorted (lambda (b Nat) (count b inp)) 255 1)))
+              ; 個数
+              (lambda (x Nat)
+                (trans Nat
+                  (count x (rev_app (rev_app (srt_seg (lambda (b Nat) (count b inp)) 1 255) nil) nil))
+                  (count x (srt_seg (lambda (b Nat) (count b inp)) 1 255))
+                  (count x inp)
+                  (cong List Nat (lambda (l List) (count x l))
+                    (rev_app (rev_app (srt_seg (lambda (b Nat) (count b inp)) 1 255) nil) nil)
+                    (srt_seg (lambda (b Nat) (count b inp)) 1 255)
+                    (srt_rr (srt_seg (lambda (b Nat) (count b inp)) 1 255) nil))
+                  (trans Nat
+                    (count x (srt_seg (lambda (b Nat) (count b inp)) 1 255))
+                    (Bool_rec (lambda (_ Bool) Nat) (count x inp) O (srt_inr 1 255 x))
+                    (count x inp)
+                    (srt_count_seg (lambda (b Nat) (count b inp)) 255 1 x)
+                    (Bool_rec
+                      (lambda (c Bool)
+                        (-> (Eq Bool (srt_inr 1 255 x) c)
+                          (Eq Nat (Bool_rec (lambda (_ Bool) Nat) (count x inp) O c) (count x inp))))
+                      (lambda (h (Eq Bool (srt_inr 1 255 x) true)) (refl Nat (count x inp)))
+                      (lambda (h (Eq Bool (srt_inr 1 255 x) false))
+                        (eq_sym Nat (count x inp) O (srt_bytes_zero inp x hb h)))
+                      (srt_inr 1 255 x)
+                      (refl Bool (srt_inr 1 255 x))))))
+              b2))
+          b))))
+
+(def solution (Solves Cm spec main task fuel)
+  (lambda ((inp List) (hb (Eq Bool (bytes inp) true)))
+    (J Obs (obs (rev_app (srt_seg (lambda (b Nat) (count b inp)) 1 255) nil) true)
+      (lambda ((o Obs) (_ (Eq Obs (obs (rev_app (srt_seg (lambda (b Nat) (count b inp)) 1 255) nil) true) o)))
+        (srt_goal inp o))
+      (srt_seg_task inp hb)
+      (spec (fuel inp) main inp)
+      (eq_sym Obs (spec (fuel inp) main inp)
+        (obs (rev_app (srt_seg (lambda (b Nat) (count b inp)) 1 255) nil) true)
+        (srt_obs inp hb)))))

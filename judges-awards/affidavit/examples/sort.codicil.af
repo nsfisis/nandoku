@@ -1,0 +1,31 @@
+; ============================================================================
+;  sort.codicil.af ── 入力のバイトを小さい順に並べる(計数ソート、Codicil)
+;
+;    printf sorting | affidavit lang/codicil examples/sort.codicil.af   # ginorst
+;
+;  tasks/sort.codicil.af と同じプログラム。あちらには、すべての入力について課題
+;  tasks/sort.task.af(止まる・昇順・各値の個数が入力と同じ)を満たす証明が付いている。
+; ============================================================================
+
+(def srt_p1 Cm
+  (while (evar 0)
+    (seq (store (ebin oadd (enum 256) (evar 0))
+                (ebin oadd (enum 1) (eload (ebin oadd (enum 256) (evar 0)))))
+         (read 0))))
+
+; 内側の繰り返し: k ≠ 0 のあいだ v を書いて k := k - 1
+(def srt_inner Cm
+  (while (evar 2) (seq (write (evar 1)) (assign 2 (ebin osub (evar 2) (enum 1))))))
+
+; 外側の 1 周: k := V[256 + v]、v を k 回書く、v := 1 + v、r := r - 1
+(def srt_body Cm
+  (seq (assign 2 (eload (ebin oadd (enum 256) (evar 1))))
+    (seq srt_inner
+      (seq (assign 1 (ebin oadd (enum 1) (evar 1)))
+           (assign 3 (ebin osub (evar 3) (enum 1)))))))
+
+(def srt_outer Cm (while (evar 3) srt_body))
+
+(def main Cm
+  (seq (read 0) (seq srt_p1 (seq (assign 1 (enum 1)) (seq (assign 3 (enum 255)) srt_outer)))))
+

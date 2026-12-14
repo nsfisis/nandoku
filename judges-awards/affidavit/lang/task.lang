@@ -1,0 +1,61 @@
+; ============================================================================
+;  task.lang ── 課題の外枠 Solves と、それを機械へ運ぶ定理 machine_solves
+;
+;  課題ファイル(*.task.af)は、問題そのものを命題として書く:
+;
+;    task : List → Obs → Type0     入力 inp に対して、観測 o(出力テープと停止)が正解であること
+;
+;  例(echo): task inp o := nonzero inp = true → o = obs (rev inp) true
+;  出力テープは新しい順に積まれるので、「inp をそのまま書いた」は rev inp になる。
+;
+;  解答は、プログラム main と、その証明 solution の組である。
+;
+;    fuel : List → Nat             入力ごとの歩数(作者が選ぶ。「いつか正解にたどり着く」の証人)
+;    solution : Solves Src spec main task fuel
+;             = ∀ inp. task inp (spec (fuel inp) main inp)
+;
+;  テストケースはない。すべての入力について、である。
+; ============================================================================
+
+(def Solves
+  (forall (Src Type0)
+    (-> (-> Nat (-> Src (-> List Obs)))
+      (-> Src (-> (-> List (-> Obs Type0)) (-> (-> List Nat) Type0)))))
+  (lambda ((Src Type0) (sp (-> Nat (-> Src (-> List Obs)))) (prog Src)
+           (task (-> List (-> Obs Type0))) (fuel (-> List Nat)))
+    (forall (inp List) (task inp (sp (fuel inp) prog inp)))))
+
+(def cert_obs (-> Cert Obs) (lambda (c Cert) (Cert_rec (lambda (_ Cert) Obs) (lambda ((o Obs) (b Bool)) o) c)))
+
+; 言語の証明(Sat)と解答の証明(Solves)を合わせると、実機の上で課題が解けている:
+;   ∀ 入力. コンパイル結果を steps (fuel 入力) main 入力 ステップ走らせた実機の観測は task を満たす。
+; task は入力ごとの観測についての命題なので、どんな命題でも観測の等式で書き換えられる。
+(def machine_solves
+  (forall (Src Type0)
+  (forall (comp (-> Src RProg))
+  (forall (sp (-> Nat (-> Src (-> List Obs))))
+  (forall (steps (-> Nat (-> Src (-> List Nat))))
+  (forall (prog Src)
+  (forall (task (-> List (-> Obs Type0)))
+  (forall (fuel (-> List Nat))
+    (-> (Sat Src comp sp steps)
+      (-> (Solves Src sp prog task fuel)
+        (forall (inp List)
+          (task inp (robs (run (steps (fuel inp) prog inp) (comp prog) (rinit_in inp))))))))))))))
+  (lambda ((Src Type0) (comp (-> Src RProg)) (sp (-> Nat (-> Src (-> List Obs))))
+           (steps (-> Nat (-> Src (-> List Nat)))) (prog Src)
+           (task (-> List (-> Obs Type0))) (fuel (-> List Nat))
+           (hs (Sat Src comp sp steps)) (hv (Solves Src sp prog task fuel))
+           (inp List))
+    (J Obs (sp (fuel inp) prog inp)
+      (lambda ((o Obs) (_ (Eq Obs (sp (fuel inp) prog inp) o))) (task inp o))
+      (hv inp)
+      (robs (run (steps (fuel inp) prog inp) (comp prog) (rinit_in inp)))
+      (eq_sym Obs
+        (robs (run (steps (fuel inp) prog inp) (comp prog) (rinit_in inp)))
+        (sp (fuel inp) prog inp)
+        (cong Cert Obs cert_obs
+          (cert (robs (run (steps (fuel inp) prog inp) (comp prog) (rinit_in inp)))
+                (leb (fuel inp) (steps (fuel inp) prog inp)))
+          (cert (sp (fuel inp) prog inp) true)
+          (hs (fuel inp) prog inp))))))

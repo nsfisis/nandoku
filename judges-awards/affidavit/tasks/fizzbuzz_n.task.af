@@ -1,0 +1,55 @@
+; ============================================================================
+;  fizzbuzz_n.task.af ── 課題: 入力で与えた n まで FizzBuzz
+;
+;  入力の 1 バイト目を n とする(0..255)。1 から n までの各行を書いて止まれば正解。
+;  各行は、15 の倍数なら FizzBuzz、3 の倍数なら Fizz、5 の倍数なら Buzz、それ以外は 10 進表記。
+;
+;    task inp o :=  o = obs (rev (lines (head inp))) true
+;
+;  すべての n について、である。テストケースで確かめられるのは 256 通りのうちいくつかだけだが、
+;  証明はすべてを一度に覆う。
+;
+;    affidavit task tasks/fizzbuzz_n.task.af lang/codicil tasks/fizzbuzz_n.codicil.af
+; ============================================================================
+
+(def lapp (-> List (-> List List))
+  (lambda ((x List) (y List))
+    (List_rec (lambda (_ List) List) y (lambda ((a Nat) (r List) (ih List)) (cons a ih)) x)))
+
+; n の 10 進表記(k 桁まで)
+(def decimal (-> Nat (-> Nat List))
+  (lambda (k Nat)
+    (Nat_rec (lambda (_ Nat) (-> Nat List))
+      (lambda (n Nat) nil)
+      (lambda ((j Nat) (ih (-> Nat List)))
+        (lambda (n Nat)
+          (Bool_rec (lambda (_ Bool) List)
+            (cons (plus 48 n) nil)
+            (lapp (ih (div n 10)) (cons (plus 48 (mod n 10)) nil))
+            (eqb (div n 10) O))))
+      k)))
+
+(def Fizz List (cons 70 (cons 105 (cons 122 (cons 122 nil)))))
+(def Buzz List (cons 66 (cons 117 (cons 122 (cons 122 nil)))))
+
+; i 行目
+(def line (-> Nat List)
+  (lambda (i Nat)
+    (lapp
+      (Bool_rec (lambda (_ Bool) List)
+        (lapp Fizz Buzz)
+        (Bool_rec (lambda (_ Bool) List)
+          Fizz
+          (Bool_rec (lambda (_ Bool) List) Buzz (decimal 3 i) (eqb (mod i 5) O))
+          (eqb (mod i 3) O))
+        (eqb (mod i 15) O))
+      (cons 10 nil))))
+
+; 1..n 行目を順に
+(def lines (-> Nat List)
+  (lambda (n Nat)
+    (Nat_rec (lambda (_ Nat) List) nil (lambda ((k Nat) (ih List)) (lapp ih (line (S k)))) n)))
+
+; 入力の 1 バイト目が n。入力が空なら n = 0(何も書かずに止まる)。
+(def task (-> List (-> Obs Type0))
+  (lambda ((inp List) (o Obs)) (Eq Obs o (obs (rev (lines (head inp))) true))))

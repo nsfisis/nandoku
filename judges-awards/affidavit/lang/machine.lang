@@ -1,0 +1,143 @@
+; ============================================================================
+;  machine.lang ── 公理1: RISC レジスタマシンのカーネル内モデルと、正準命題 Sat
+;
+;  src/reg/vm.rs の実機 VM と 1 命令ずつ一致する忠実モデル。コンパイラの終域 RProg はここで固定する。
+;  この層で定義される名前(RI, RProg, RState, st, exec1, step1, run, …)は「機械層」として扱われ、
+;  言語の意味(spec)の δ 閉包から参照してはならない(ランナーが検査する)。
+; ============================================================================
+
+(inductive RI 0
+  (RSet (d Nat) (imm Nat))          ; rd := imm
+  (RMov (d Nat) (s Nat))            ; rd := rs
+  (RAdd (d Nat) (x Nat) (y Nat))    ; rd := rx + ry
+  (RSub (d Nat) (x Nat) (y Nat))    ; rd := rx ∸ ry(VM の Monus)
+  (RMul (d Nat) (x Nat) (y Nat))    ; rd := rx * ry
+  (RDiv (d Nat) (x Nat) (y Nat))    ; rd := rx / ry(ry = 0 なら 0)
+  (RMod (d Nat) (x Nat) (y Nat))    ; rd := rx mod ry(ry = 0 なら rx)
+  (RLd (d Nat) (a Nat))             ; rd := M[ra]
+  (RSt (a Nat) (s Nat))             ; M[ra] := rs
+  (RJz (r Nat) (tgt Nat))           ; rr = 0 なら pc := tgt
+  (RJmp (tgt Nat))                  ; pc := tgt
+  (RIn (d Nat))                     ; rd := 入力先頭(空なら 0); 入力前進
+  (ROut (s Nat))                    ; 出力 << rs
+  (RHlt))                           ; 停止
+
+(inductive RProg 0 (rnil) (rcons (i RI) (r RProg)))
+
+; 機械状態: レジスタ・メモリ(Nat→Nat)・pc・入力テープ・出力テープ(新しい順)・停止フラグ
+(inductive RState 0
+  (st (regs (-> Nat Nat)) (mem (-> Nat Nat)) (pc Nat) (inp List) (out List) (hlt Bool)))
+
+; pc 位置の命令(範囲外は RHlt)
+(def fetch (-> RProg (-> Nat RI))
+  (lambda (p RProg)
+    (RProg_rec (lambda (_ RProg) (-> Nat RI))
+      (lambda (n Nat) RHlt)
+      (lambda ((i RI) (r RProg) (ih (-> Nat RI)))
+        (lambda (n Nat)
+          (Nat_rec (lambda (_ Nat) RI) i (lambda ((k Nat) (_ RI)) (ih k)) n)))
+      p)))
+
+; 1 命令の意味
+(def exec1 (-> (-> Nat Nat) (-> (-> Nat Nat) (-> Nat (-> List (-> List (-> RI RState))))))
+  (lambda ((regs (-> Nat Nat)) (mem (-> Nat Nat)) (pc Nat) (inp List) (out List) (i RI))
+    (RI_rec (lambda (_ RI) RState)
+      (lambda ((d Nat) (imm Nat)) (st (upd regs d imm) mem (S pc) inp out false))
+      (lambda ((d Nat) (s Nat)) (st (upd regs d (get regs s)) mem (S pc) inp out false))
+      (lambda ((d Nat) (x Nat) (y Nat)) (st (upd regs d (plus (get regs x) (get regs y))) mem (S pc) inp out false))
+      (lambda ((d Nat) (x Nat) (y Nat)) (st (upd regs d (monus (get regs x) (get regs y))) mem (S pc) inp out false))
+      (lambda ((d Nat) (x Nat) (y Nat)) (st (upd regs d (times (get regs x) (get regs y))) mem (S pc) inp out false))
+      (lambda ((d Nat) (x Nat) (y Nat)) (st (upd regs d (div (get regs x) (get regs y))) mem (S pc) inp out false))
+      (lambda ((d Nat) (x Nat) (y Nat)) (st (upd regs d (mod (get regs x) (get regs y))) mem (S pc) inp out false))
+      (lambda ((d Nat) (a Nat)) (st (upd regs d (get mem (get regs a))) mem (S pc) inp out false))
+      (lambda ((a Nat) (s Nat)) (st regs (upd mem (get regs a) (get regs s)) (S pc) inp out false))
+      (lambda ((r Nat) (tgt Nat))
+        (Bool_rec (lambda (_ Bool) RState)
+          (st regs mem tgt inp out false)
+          (st regs mem (S pc) inp out false)
+          (eqb (get regs r) O)))
+      (lambda (tgt Nat) (st regs mem tgt inp out false))
+      (lambda (d Nat) (st (upd regs d (head inp)) mem (S pc) (rtl inp) out false))
+      (lambda (s Nat) (st regs mem (S pc) inp (cons (get regs s) out) false))
+      (st regs mem pc inp out true)
+      i)))
+
+; 1 ステップ: 停止していなければ pc の命令を実行
+(def step1 (-> RProg (-> RState RState))
+  (lambda ((p RProg) (S0 RState))
+    (RState_rec (lambda (_ RState) RState)
+      (lambda ((regs (-> Nat Nat)) (mem (-> Nat Nat)) (pc Nat) (inp List) (out List) (hlt Bool))
+        (Bool_rec (lambda (_ Bool) RState)
+          (st regs mem pc inp out true)
+          (exec1 regs mem pc inp out (fetch p pc))
+          hlt))
+      S0)))
+
+; fuel 回ステップ
+(def run (-> Nat (-> RProg (-> RState RState)))
+  (lambda (f Nat)
+    (Nat_rec (lambda (_ Nat) (-> RProg (-> RState RState)))
+      (lambda ((p RProg) (S0 RState)) S0)
+      (lambda ((k Nat) (ih (-> RProg (-> RState RState))))
+        (lambda ((p RProg) (S0 RState)) (ih p (step1 p S0))))
+      f)))
+
+; stdin を入力テープに載せた初期状態(全レジスタ・全メモリ 0)
+(def rinit_in (-> List RState)
+  (lambda (in List) (st (lambda (_ Nat) O) (lambda (_ Nat) O) O in nil false)))
+
+; 射影
+(def rregs (-> RState (-> Nat Nat))
+  (lambda (s RState) (RState_rec (lambda (_ RState) (-> Nat Nat))
+    (lambda ((r (-> Nat Nat)) (m (-> Nat Nat)) (p Nat) (i List) (o List) (h Bool)) r) s)))
+(def rmem (-> RState (-> Nat Nat))
+  (lambda (s RState) (RState_rec (lambda (_ RState) (-> Nat Nat))
+    (lambda ((r (-> Nat Nat)) (m (-> Nat Nat)) (p Nat) (i List) (o List) (h Bool)) m) s)))
+(def rpc (-> RState Nat)
+  (lambda (s RState) (RState_rec (lambda (_ RState) Nat)
+    (lambda ((r (-> Nat Nat)) (m (-> Nat Nat)) (p Nat) (i List) (o List) (h Bool)) p) s)))
+(def rinp (-> RState List)
+  (lambda (s RState) (RState_rec (lambda (_ RState) List)
+    (lambda ((r (-> Nat Nat)) (m (-> Nat Nat)) (p Nat) (i List) (o List) (h Bool)) i) s)))
+(def rout (-> RState List)
+  (lambda (s RState) (RState_rec (lambda (_ RState) List)
+    (lambda ((r (-> Nat Nat)) (m (-> Nat Nat)) (p Nat) (i List) (o List) (h Bool)) o) s)))
+(def rhlt (-> RState Bool)
+  (lambda (s RState) (RState_rec (lambda (_ RState) Bool)
+    (lambda ((r (-> Nat Nat)) (m (-> Nat Nat)) (p Nat) (i List) (o List) (h Bool)) h) s)))
+
+; 機械の観測(出力テープと停止フラグ)
+(def robs (-> RState Obs) (lambda (s RState) (obs (rout s) (rhlt s))))
+
+; プログラム連接と長さ
+(def rapp (-> RProg (-> RProg RProg))
+  (lambda (a RProg)
+    (RProg_rec (lambda (_ RProg) (-> RProg RProg))
+      (lambda (b RProg) b)
+      (lambda ((i RI) (r RProg) (ih (-> RProg RProg))) (lambda (b RProg) (rcons i (ih b))))
+      a)))
+(def lenR (-> RProg Nat)
+  (lambda (p RProg)
+    (RProg_rec (lambda (_ RProg) Nat) O (lambda ((i RI) (r RProg) (ih Nat)) (S ih)) p)))
+
+; ============================================================================
+;  正準命題 Sat(予約語 satisfaction の型)
+;
+;  spec  : Nat → Src → List → Obs   (ソースの fuel・プログラム・入力 → 観測)
+;  steps : Nat → Src → List → Nat   (ソース n ステップに対応する RISC ステップ数。作者が選ぶ)
+;
+;  ∀ n p inp. コンパイル結果を入力 inp で steps n p inp ステップ走らせた観測 = spec n p inp、
+;  かつ n ≤ steps n p inp(進行)。進行があるので、RISC が時刻 T で停止すれば spec も
+;  ある n で停止して同じ出力を返す。停止しない場合も、途中の出力は常に spec の出力の接頭辞になる
+;  (出力テープは追記のみ)。二つの条件は Cert の 1 等式にまとめる。
+; ============================================================================
+(inductive Cert 0 (cert (o Obs) (progress Bool)))
+
+(def Sat
+  (forall (Src Type0)
+    (-> (-> Src RProg) (-> (-> Nat (-> Src (-> List Obs))) (-> (-> Nat (-> Src (-> List Nat))) Type0))))
+  (lambda ((Src Type0) (comp (-> Src RProg)) (sp (-> Nat (-> Src (-> List Obs)))) (steps (-> Nat (-> Src (-> List Nat)))))
+    (forall (n Nat) (forall (p Src) (forall (inp List)
+      (Eq Cert
+        (cert (robs (run (steps n p inp) (comp p) (rinit_in inp))) (leb n (steps n p inp)))
+        (cert (sp n p inp) true)))))))
