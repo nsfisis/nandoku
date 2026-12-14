@@ -1,0 +1,947 @@
+[
+{
+"value": -171,
+"char": "墨",
+"top": 12234,
+"bottom": 12063,
+"grade": 8
+},
+{
+"value": -148,
+"char": "隼",
+"top": 12203,
+"bottom": 12055,
+"grade": 9
+},
+{
+"value": -143,
+"char": "隻",
+"top": 12203,
+"bottom": 12060,
+"grade": 8
+},
+{
+"value": -131,
+"char": "唇",
+"top": 12192,
+"bottom": 12061,
+"grade": 8
+},
+{
+"value": -124,
+"char": "兒",
+"top": 12165,
+"bottom": 12041,
+"grade": 10
+},
+{
+"value": -123,
+"char": "魯",
+"top": 12226,
+"bottom": 12103,
+"grade": 9
+},
+{
+"value": -122,
+"char": "魯",
+"top": 12226,
+"bottom": 12104,
+"grade": 9
+},
+{
+"value": -120,
+"char": "辱",
+"top": 12192,
+"bottom": 12072,
+"grade": 8
+},
+{
+"value": -119,
+"char": "意",
+"top": 12211,
+"bottom": 12092,
+"grade": 3
+},
+{
+"value": -115,
+"char": "膏",
+"top": 12220,
+"bottom": 12105,
+"grade": 9
+},
+{
+"value": -114,
+"char": "悲",
+"top": 12206,
+"bottom": 12092,
+"grade": 3
+},
+{
+"value": -108,
+"char": "斐",
+"top": 12206,
+"bottom": 12098,
+"grade": 9
+},
+{
+"value": -104,
+"char": "悉",
+"top": 12196,
+"bottom": 12092,
+"grade": 9
+},
+{
+"value": -99,
+"char": "見",
+"top": 12140,
+"bottom": 12041,
+"grade": 1
+},
+{
+"value": -97,
+"char": "貝",
+"top": 12140,
+"bottom": 12043,
+"grade": 1
+},
+{
+"value": -97,
+"char": "集",
+"top": 12203,
+"bottom": 12106,
+"grade": 3
+},
+{
+"value": -95,
+"char": "臭",
+"top": 12163,
+"bottom": 12068,
+"grade": 8
+},
+{
+"value": -93,
+"char": "辛",
+"top": 12148,
+"bottom": 12055,
+"grade": 8
+},
+{
+"value": -83,
+"char": "男",
+"top": 12133,
+"bottom": 12050,
+"grade": 1
+},
+{
+"value": -77,
+"char": "委",
+"top": 12146,
+"bottom": 12069,
+"grade": 3
+},
+{
+"value": -76,
+"char": "季",
+"top": 12146,
+"bottom": 12070,
+"grade": 4
+},
+{
+"value": -71,
+"char": "息",
+"top": 12163,
+"bottom": 12092,
+"grade": 3
+},
+{
+"value": -71,
+"char": "旦",
+"top": 12103,
+"bottom": 12032,
+"grade": 8
+},
+{
+"value": -71,
+"char": "雷",
+"top": 12204,
+"bottom": 12133,
+"grade": 8
+},
+{
+"value": -68,
+"char": "空",
+"top": 12147,
+"bottom": 12079,
+"grade": 1
+},
+{
+"value": -67,
+"char": "襲",
+"top": 12243,
+"bottom": 12176,
+"grade": 8
+},
+{
+"value": -63,
+"char": "番",
+"top": 12196,
+"bottom": 12133,
+"grade": 2
+},
+{
+"value": -59,
+"char": "穹",
+"top": 12147,
+"bottom": 12088,
+"grade": 9
+},
+{
+"value": -48,
+"char": "早",
+"top": 12103,
+"bottom": 12055,
+"grade": 1
+},
+{
+"value": -47,
+"char": "需",
+"top": 12204,
+"bottom": 12157,
+"grade": 8
+},
+{
+"value": -45,
+"char": "音",
+"top": 12148,
+"bottom": 12103,
+"grade": 1
+},
+{
+"value": -45,
+"char": "杏",
+"top": 12106,
+"bottom": 12061,
+"grade": 9
+},
+{
+"value": -43,
+"char": "香",
+"top": 12146,
+"bottom": 12103,
+"grade": 4
+},
+{
+"value": -42,
+"char": "香",
+"top": 12146,
+"bottom": 12104,
+"grade": 4
+},
+{
+"value": -41,
+"char": "思",
+"top": 12133,
+"bottom": 12092,
+"grade": 2
+},
+{
+"value": -38,
+"char": "臭",
+"top": 12163,
+"bottom": 12125,
+"grade": 8
+},
+{
+"value": -36,
+"char": "李",
+"top": 12106,
+"bottom": 12070,
+"grade": 9
+},
+{
+"value": -35,
+"char": "柔",
+"top": 12141,
+"bottom": 12106,
+"grade": 8
+},
+{
+"value": -28,
+"char": "出",
+"top": 12076,
+"bottom": 12048,
+"grade": 1
+},
+{
+"value": -28,
+"char": "穴",
+"top": 12071,
+"bottom": 12043,
+"grade": 6
+},
+{
+"value": -24,
+"char": "某",
+"top": 12130,
+"bottom": 12106,
+"grade": 8
+},
+{
+"value": -24,
+"char": "穿",
+"top": 12147,
+"bottom": 12123,
+"grade": 9
+},
+{
+"value": -23,
+"char": "土",
+"top": 12055,
+"bottom": 12032,
+"grade": 1
+},
+{
+"value": -23,
+"char": "士",
+"top": 12055,
+"bottom": 12032,
+"grade": 5
+},
+{
+"value": -22,
+"char": "突",
+"top": 12147,
+"bottom": 12125,
+"grade": 8
+},
+{
+"value": -21,
+"char": "泉",
+"top": 12137,
+"bottom": 12116,
+"grade": 6
+},
+{
+"value": -21,
+"char": "舌",
+"top": 12082,
+"bottom": 12061,
+"grade": 6
+},
+{
+"value": -21,
+"char": "毘",
+"top": 12133,
+"bottom": 12112,
+"grade": 9
+},
+{
+"value": -20,
+"char": "兄",
+"top": 12061,
+"bottom": 12041,
+"grade": 2
+},
+{
+"value": -19,
+"char": "冬",
+"top": 12065,
+"bottom": 12046,
+"grade": 2
+},
+{
+"value": -19,
+"char": "斧",
+"top": 12119,
+"bottom": 12100,
+"grade": 9
+},
+{
+"value": -18,
+"char": "習",
+"top": 12155,
+"bottom": 12137,
+"grade": 3
+},
+{
+"value": -18,
+"char": "允",
+"top": 12059,
+"bottom": 12041,
+"grade": 9
+},
+{
+"value": -18,
+"char": "只",
+"top": 12061,
+"bottom": 12043,
+"grade": 9
+},
+{
+"value": -16,
+"char": "輩",
+"top": 12206,
+"bottom": 12190,
+"grade": 8
+},
+{
+"value": -13,
+"char": "沓",
+"top": 12116,
+"bottom": 12103,
+"grade": 9
+},
+{
+"value": -12,
+"char": "震",
+"top": 12204,
+"bottom": 12192,
+"grade": 8
+},
+{
+"value": -12,
+"char": "沓",
+"top": 12116,
+"bottom": 12104,
+"grade": 9
+},
+{
+"value": -11,
+"char": "昏",
+"top": 12114,
+"bottom": 12103,
+"grade": 9
+},
+{
+"value": -10,
+"char": "糸",
+"top": 12083,
+"bottom": 12073,
+"grade": 1
+},
+{
+"value": -7,
+"char": "翌",
+"top": 12155,
+"bottom": 12148,
+"grade": 6
+},
+{
+"value": -6,
+"char": "名",
+"top": 12067,
+"bottom": 12061,
+"grade": 1
+},
+{
+"value": -5,
+"char": "尖",
+"top": 12073,
+"bottom": 12068,
+"grade": 9
+},
+{
+"value": -4,
+"char": "去",
+"top": 12063,
+"bottom": 12059,
+"grade": 3
+},
+{
+"value": -4,
+"char": "各",
+"top": 12065,
+"bottom": 12061,
+"grade": 4
+},
+{
+"value": -4,
+"char": "畠",
+"top": 12137,
+"bottom": 12133,
+"grade": 9
+},
+{
+"value": -3,
+"char": "吉",
+"top": 12064,
+"bottom": 12061,
+"grade": 8
+},
+{
+"value": -2,
+"char": "安",
+"top": 12071,
+"bottom": 12069,
+"grade": 3
+},
+{
+"value": -1,
+"char": "字",
+"top": 12071,
+"bottom": 12070,
+"grade": 1
+},
+{
+"value": 1,
+"char": "守",
+"top": 12071,
+"bottom": 12072,
+"grade": 3
+},
+{
+"value": 1,
+"char": "昌",
+"top": 12103,
+"bottom": 12104,
+"grade": 9
+},
+{
+"value": 2,
+"char": "台",
+"top": 12059,
+"bottom": 12061,
+"grade": 2
+},
+{
+"value": 2,
+"char": "冗",
+"top": 12045,
+"bottom": 12047,
+"grade": 8
+},
+{
+"value": 4,
+"char": "六",
+"top": 12039,
+"bottom": 12043,
+"grade": 1
+},
+{
+"value": 5,
+"char": "丁",
+"top": 12032,
+"bottom": 12037,
+"grade": 3
+},
+{
+"value": 5,
+"char": "支",
+"top": 12055,
+"bottom": 12060,
+"grade": 5
+},
+{
+"value": 6,
+"char": "分",
+"top": 12043,
+"bottom": 12049,
+"grade": 2
+},
+{
+"value": 6,
+"char": "古",
+"top": 12055,
+"bottom": 12061,
+"grade": 2
+},
+{
+"value": 7,
+"char": "畜",
+"top": 12126,
+"bottom": 12133,
+"grade": 8
+},
+{
+"value": 8,
+"char": "寺",
+"top": 12064,
+"bottom": 12072,
+"grade": 2
+},
+{
+"value": 9,
+"char": "寺",
+"top": 12063,
+"bottom": 12072,
+"grade": 2
+},
+{
+"value": 9,
+"char": "昆",
+"top": 12103,
+"bottom": 12112,
+"grade": 8
+},
+{
+"value": 12,
+"char": "召",
+"top": 12049,
+"bottom": 12061,
+"grade": 8
+},
+{
+"value": 12,
+"char": "忌",
+"top": 12080,
+"bottom": 12092,
+"grade": 8
+},
+{
+"value": 16,
+"char": "公",
+"top": 12043,
+"bottom": 12059,
+"grade": 2
+},
+{
+"value": 17,
+"char": "窒",
+"top": 12147,
+"bottom": 12164,
+"grade": 8
+},
+{
+"value": 18,
+"char": "累",
+"top": 12133,
+"bottom": 12151,
+"grade": 8
+},
+{
+"value": 21,
+"char": "云",
+"top": 12038,
+"bottom": 12059,
+"grade": 9
+},
+{
+"value": 23,
+"char": "干",
+"top": 12032,
+"bottom": 12055,
+"grade": 6
+},
+{
+"value": 24,
+"char": "下",
+"top": 12032,
+"bottom": 12056,
+"grade": 1
+},
+{
+"value": 24,
+"char": "主",
+"top": 12039,
+"bottom": 12063,
+"grade": 3
+},
+{
+"value": 25,
+"char": "皆",
+"top": 12112,
+"bottom": 12137,
+"grade": 8
+},
+{
+"value": 27,
+"char": "弁",
+"top": 12059,
+"bottom": 12086,
+"grade": 5
+},
+{
+"value": 28,
+"char": "星",
+"top": 12103,
+"bottom": 12131,
+"grade": 2
+},
+{
+"value": 28,
+"char": "志",
+"top": 12064,
+"bottom": 12092,
+"grade": 5
+},
+{
+"value": 31,
+"char": "王",
+"top": 12032,
+"bottom": 12063,
+"grade": 1
+},
+{
+"value": 32,
+"char": "壬",
+"top": 12032,
+"bottom": 12064,
+"grade": 9
+},
+{
+"value": 35,
+"char": "示",
+"top": 12038,
+"bottom": 12073,
+"grade": 5
+},
+{
+"value": 35,
+"char": "宋",
+"top": 12071,
+"bottom": 12106,
+"grade": 9
+},
+{
+"value": 36,
+"char": "天",
+"top": 12032,
+"bottom": 12068,
+"grade": 1
+},
+{
+"value": 37,
+"char": "冒",
+"top": 12103,
+"bottom": 12140,
+"grade": 8
+},
+{
+"value": 39,
+"char": "災",
+"top": 12078,
+"bottom": 12117,
+"grade": 5
+},
+{
+"value": 41,
+"char": "条",
+"top": 12065,
+"bottom": 12106,
+"grade": 5
+},
+{
+"value": 42,
+"char": "市",
+"top": 12039,
+"bottom": 12081,
+"grade": 2
+},
+{
+"value": 43,
+"char": "戸",
+"top": 12032,
+"bottom": 12075,
+"grade": 2
+},
+{
+"value": 44,
+"char": "玄",
+"top": 12039,
+"bottom": 12083,
+"grade": 8
+},
+{
+"value": 46,
+"char": "登",
+"top": 12136,
+"bottom": 12182,
+"grade": 3
+},
+{
+"value": 49,
+"char": "童",
+"top": 12148,
+"bottom": 12197,
+"grade": 3
+},
+{
+"value": 51,
+"char": "旨",
+"top": 12052,
+"bottom": 12103,
+"grade": 8
+},
+{
+"value": 56,
+"char": "宝",
+"top": 12071,
+"bottom": 12127,
+"grade": 6
+},
+{
+"value": 65,
+"char": "牟",
+"top": 12059,
+"bottom": 12124,
+"grade": 9
+},
+{
+"value": 66,
+"char": "岩",
+"top": 12077,
+"bottom": 12143,
+"grade": 2
+},
+{
+"value": 69,
+"char": "孟",
+"top": 12070,
+"bottom": 12139,
+"grade": 9
+},
+{
+"value": 72,
+"char": "宕",
+"top": 12071,
+"bottom": 12143,
+"grade": 9
+},
+{
+"value": 73,
+"char": "宗",
+"top": 12071,
+"bottom": 12144,
+"grade": 6
+},
+{
+"value": 76,
+"char": "正",
+"top": 12032,
+"bottom": 12108,
+"grade": 1
+},
+{
+"value": 76,
+"char": "奈",
+"top": 12068,
+"bottom": 12144,
+"grade": 4
+},
+{
+"value": 80,
+"char": "交",
+"top": 12039,
+"bottom": 12119,
+"grade": 2
+},
+{
+"value": 89,
+"char": "晨",
+"top": 12103,
+"bottom": 12192,
+"grade": 9
+},
+{
+"value": 93,
+"char": "室",
+"top": 12071,
+"bottom": 12164,
+"grade": 2
+},
+{
+"value": 105,
+"char": "百",
+"top": 12032,
+"bottom": 12137,
+"grade": 1
+},
+{
+"value": 106,
+"char": "貢",
+"top": 12079,
+"bottom": 12185,
+"grade": 8
+},
+{
+"value": 110,
+"char": "容",
+"top": 12071,
+"bottom": 12181,
+"grade": 5
+},
+{
+"value": 112,
+"char": "家",
+"top": 12071,
+"bottom": 12183,
+"grade": 2
+},
+{
+"value": 120,
+"char": "宰",
+"top": 12071,
+"bottom": 12191,
+"grade": 8
+},
+{
+"value": 124,
+"char": "員",
+"top": 12061,
+"bottom": 12185,
+"grade": 3
+},
+{
+"value": 130,
+"char": "雀",
+"top": 12073,
+"bottom": 12203,
+"grade": 9
+},
+{
+"value": 134,
+"char": "負",
+"top": 12051,
+"bottom": 12185,
+"grade": 3
+},
+{
+"value": 135,
+"char": "良",
+"top": 12034,
+"bottom": 12169,
+"grade": 4
+},
+{
+"value": 136,
+"char": "嵐",
+"top": 12077,
+"bottom": 12213,
+"grade": 8
+},
+{
+"value": 137,
+"char": "良",
+"top": 12032,
+"bottom": 12169,
+"grade": 4
+},
+{
+"value": 140,
+"char": "鳶",
+"top": 12087,
+"bottom": 12227,
+"grade": 9
+},
+{
+"value": 143,
+"char": "嵩",
+"top": 12077,
+"bottom": 12220,
+"grade": 9
+},
+{
+"value": 145,
+"char": "軍",
+"top": 12045,
+"bottom": 12190,
+"grade": 4
+},
+{
+"value": 172,
+"char": "寵",
+"top": 12071,
+"bottom": 12243,
+"grade": 9
+}
+]
