@@ -17,7 +17,7 @@ Additionally, judge Shinichiro Hamaji will personally award 300,000 JPY to the 1
 ### Judge's awards
 
 - flagitious and shinh award: Sortilege "Most enigmatic" - Keita Oda
-- leonid award: Affidavit "Most paranoid" - wass80
+- leonid award: [Affidavit](https://github.com/wass88/affidavit) "Most paranoid" - wass80
 - mame award: Simple Loop "Most puzzling" - 天衣 甜茶
 - yhara award: Sving "Most linear" - Yusuke Endoh
 
