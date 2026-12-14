@@ -1,0 +1,34 @@
+# A program that never stops, written by a person instead of a machine.
+#
+# The same ring memory as samples/ring.drops. That one is 1,127 lines of
+# DROP K written out by compile_ring.py; this one is 10 lines written by
+# hand. Phase 1 (FILL / CARVE) is only shorthand for drops. A wall matters
+# only as an outline and no wave ever touches its inside, so once the
+# outline is written the drops can be worked out by machine.
+#
+# The wave keeps circulating in the closed channel. There is always an
+# excited cell, so the run never ends. It is also one bit of memory
+# (a wave = 1, no wave = 0).
+#
+# A drop landing at one point naively makes a clockwise and a
+# counterclockwise wave, which meet head-on at the far side and annihilate.
+# So one funnel diode sits in the channel to make it one-way. Forward, the
+# widening is gradual and the wave passes; a wave setting off backwards
+# meets the abrupt widening at x=139 and dies.
+#
+#   python3 interpreter.py samples/ring_hand.drops --in M=1 --aa
+
+CANVAS 298 138
+
+# -- Phase 1: laying out the dish. No time column --
+FILL  K
+CARVE ARC    69  69 r=30 a=90..270  w=11    # left half-circle
+CARVE ARC   229  69 r=30 a=270..450 w=11    # right half-circle
+CARVE LINE   69  99 229  99 w=11            # lower straight
+CARVE LINE   69  39  89  39 w=11            # upper straight, before the funnel
+CARVE TAPER  89  39 138  39 w=11..45        # the funnel: widens gradually
+CARVE LINE  139  39 169  39 w=11            # funnel exit: narrows abruptly
+CARVE LINE  169  39 229  39 w=11            # upper straight, past the funnel
+
+# -- Phase 2: the computation. One drop writes the memory; without it, 0 --
+IN M R 183 39 0

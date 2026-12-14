@@ -1,0 +1,30 @@
+# X AND Y
+#
+# The shortest computation in this language. No walls, no channels --
+# just three drops.
+#
+# Lay down one patch of catalyst and drop red to its left and blue to its
+# right. The two waves spread at the same speed and meet on the catalyst.
+# Where exactly two colors meet on catalyst they react, giving birth to the
+# third color (amber) and leaving a stain that never fades. If only one of
+# them falls it has nothing to meet, so its wave spreads, thins out and
+# dies without a trace. Whether a stain is left is X AND Y.
+#
+# The position and time of the drops are the logic. Red and blue sit at the
+# same distance (24 cells) from the catalyst, so they arrive together. Shift
+# one drop in time and the width of the wave absorbs up to 17 steps; at 18
+# the first wave has passed by before the other arrives, and nothing is left.
+#
+#   python3 interpreter.py samples/and_hand.drops --in X=1 --in Y=1
+#
+#   X Y | stain | stops
+#   0 0 |     0 | t=1
+#   0 1 |     0 | t=70
+#   1 0 |     0 | t=69
+#   1 1 |    17 | t=70
+
+CANVAS 96 64
+
+DROP C 48 16 0        # the catalyst. Reactions happen only on it
+IN   X R 24 16 0      # red from the left
+IN   Y B 72 16 0      # blue from the right
