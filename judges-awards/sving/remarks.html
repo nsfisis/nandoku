@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sving: a programming language written in one stroke</title>
+<style>
+body { max-width: 64em; margin: 0 auto; padding: 1em 1.5em; font-family: sans-serif; line-height: 1.7; color: #1b1b1b; background: #fff; }
+img { max-width: 100%; height: auto; }
+p.figure { text-align: left; }
+pre { background: #f4f2ee; padding: 0.8em 1em; overflow-x: auto; line-height: 1.4; }
+code { font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; font-size: 0.95em; }
+p code, li code, td code { background: #f4f2ee; padding: 0 0.25em; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #ccc; padding: 0.3em 0.7em; text-align: left; vertical-align: middle; }
+td img { max-width: 100%; height: auto; display: block; }
+blockquote { border-left: 4px solid #ccc; margin: 1em 0; padding: 0.2em 1em; color: #444; }
+h1, h2, h3, h4 { line-height: 1.3; }
+h2 { border-bottom: 1px solid #ddd; padding-bottom: 0.2em; margin-top: 2em; }
+</style>
+</head>
+<body>
+<h1>Sving: a programming language written in one stroke</h1>
+<blockquote><p><strong>sving</strong> <em>m</em> (definite singular <strong>svingen</strong>, indefinite plural <strong>svinger</strong>, definite plural <strong>svingene</strong>)</p>
+<ol start="4">
+<li>a flourish (of the hand; <strong>in handwriting</strong>)</li>
+</ol>
+<p>— <a href="https://en.wiktionary.org/wiki/sving#Norwegian_Bokm%C3%A5l">Wiktionary, &quot;sving&quot; (Norwegian Bokmål)</a></p></blockquote>
+<h2>What is this</h2>
+<p>Sving is an esoteric programming language whose program is <strong>a line drawn in a single stroke</strong>.</p>
+<p>The pen is put down on the paper once, writes something like a running hand, and is lifted once.
+To follow the line and read what can be seen along the way, the <strong>humps, points, small eyes and rings</strong>,
+is to read (and to run) the program.</p>
+<p>Here is a Sving program that prints &quot;Sving&quot;:</p>
+<p class="figure"><img src="docs/sving.png" alt="docs/sving.png"></p>
+<p>This remarks.markdown relies heavily on embedded pictures.  For comfortable reading, open remarks.html, which has the same content.</p>
+<h2>Program files</h2>
+<p>A Sving program is a one-stroke line on paper, or in a two-dimensional picture.</p>
+<p>For technical reasons, the current reference implementation takes a Sving program in the form of an <a href="https://en.wikipedia.org/wiki/SVG">SVG (Scalable Vector Graphics)</a> file with a single <code>&lt;path&gt;</code> element, whose <code>M</code> command is used only once, at the beginning.
+Other elements (a background <code>&lt;rect&gt;</code>, for example) and <code>transform</code> attributes are ignored.
+The path commands available are <code>M m L l H h V v C c S s Q q T t Z z</code>.</p>
+<h2>Execution model</h2>
+<p>The Sving virtual machine is an ordinary stack machine.</p>
+<ul>
+<li>Stack: a stack of integers.  The integers are arbitrary-precision, with no upper or lower limit.
+Popping the empty stack yields 0.</li>
+<li>Memory: an associative array that holds one integer at every integer address (negative addresses included).  Every cell starts at 0.</li>
+<li>Call stack: holds the return addresses of <code>call</code>.</li>
+<li>Program counter: the position on the line that is being read.</li>
+</ul>
+<p>To run a program is to follow the line from its start and to execute the instruction signs met on the way, in order.</p>
+<h2>Instructions</h2>
+<p>Follow the line from the circle that marks the start of the stroke; the shape of the line performs stack operations and arithmetic.</p>
+<p>Every instruction sign is made of curves.
+A straight line is a nop: it is used to move about the page, and to separate instruction signs.
+Straight lines may cross each other freely (at a crossing, the line goes straight on).</p>
+<p>The signs have an up, a down, a left and a right, but the direction of writing carries no meaning.
+For example, <code>_∩_</code> means the same (push 1 onto the stack) whether it is written from left to right or from right to left.
+So when the pen reaches the end of a row, it may turn and write the next row from right to left (boustrophedon).
+Writing turned by 90 degrees is not allowed, however: turned that way, a sign becomes another sign.</p>
+<p>As a rule, a sign turned upside down is the opposite operation (push/pop, add/sub, mul/div).
+Signs that face left or right come in left/right pairs (load/store, in/out).</p>
+<h3>The unit of scale</h3>
+<p>The line starts with a <strong>circle</strong>.
+One eighth of the circumference of this circle is the <strong>unit U</strong>, and every length below is measured in U.
+So a program stays the same program when the picture is enlarged or reduced.</p>
+<h3>Stack operations</h3>
+<p>Pushing an integer onto the stack is written as a round hump, <code>∩</code>.</p>
+<p>The number pushed is the number of humps in a row.
+Humps are the only way to write a number.  72 can be written as a row of 72 humps, or more briefly as &quot;two humps, six humps, six humps, mul, mul&quot;.</p>
+<p>Two consecutive pushes are separated by a straight line.
+If the valley between two humps is <strong>sharp</strong>, the humps belong to the same push; if the bottom of the valley is <strong>flat</strong> (a straight line), a new push begins.</p>
+<p>The sign turned upside down, <code>∪</code>, pops one value from the stack.</p>
+<table>
+<thead><tr><th>sign</th><th>meaning</th></tr></thead>
+<tbody>
+<tr><td><img src="docs/sign-push1.png" alt=""></td><td>push 1</td></tr>
+<tr><td><img src="docs/sign-push2.png" alt=""></td><td>push 2</td></tr>
+<tr><td><img src="docs/sign-push3.png" alt=""></td><td>push 3</td></tr>
+<tr><td><img src="docs/sign-push3_2.png" alt=""></td><td>push 3, then push 2 (read from the left)</td></tr>
+<tr><td><img src="docs/sign-pop.png" alt=""></td><td>pop one value</td></tr>
+</tbody></table>
+<p>(The circle at the left of every picture is the start of the line.)</p>
+<h3>Arithmetic</h3>
+<p>A pointed hump is addition; a hump with a small loop on top is multiplication.  Upside down, they are subtraction and division.</p>
+<table>
+<thead><tr><th>sign</th><th>meaning</th></tr></thead>
+<tbody>
+<tr><td><img src="docs/sign-add.png" alt=""></td><td>pop two values and push their sum</td></tr>
+<tr><td><img src="docs/sign-sub.png" alt=""></td><td>pop two values and push their difference</td></tr>
+<tr><td><img src="docs/sign-mul.png" alt=""></td><td>pop two values and push their product</td></tr>
+<tr><td><img src="docs/sign-div.png" alt=""></td><td>pop two values and push their quotient (rounded down; division by 0 gives 0)</td></tr>
+</tbody></table>
+<h3>Memory</h3>
+<p>The round signs that face left and right are the memory operations.
+Where the leftmost point of the line is round, it is <code>(</code>; where the rightmost point is round, it is <code>)</code>.</p>
+<table>
+<thead><tr><th>sign</th><th>meaning</th></tr></thead>
+<tbody>
+<tr><td><img src="docs/sign-load.png" alt=""></td><td>pop an address and push the value at that address (load)</td></tr>
+<tr><td><img src="docs/sign-store.png" alt=""></td><td>pop an address and a value, and write the value at that address (store)</td></tr>
+</tbody></table>
+<h3>Input and output</h3>
+<p>The points that face left and right are input and output.</p>
+<table>
+<thead><tr><th>sign</th><th>meaning</th></tr></thead>
+<tbody>
+<tr><td><img src="docs/sign-in.png" alt=""></td><td>read one byte from standard input and push it; −1 at end of input (in)</td></tr>
+<tr><td><img src="docs/sign-out.png" alt=""></td><td>pop a value and write its low 8 bits to standard output as one byte (out)</td></tr>
+</tbody></table>
+<h3>Jump</h3>
+<p>A ring drawn over a straight line is the conditional jump <code>jz</code>.
+It pops a value from the stack and, if it is 0, jumps to the straight line.  The ring may turn either way.</p>
+<table>
+<thead><tr><th>sign</th><th>meaning</th></tr></thead>
+<tbody>
+<tr><td><img src="docs/jump-loop.png" alt=""></td><td>pop a value; if it is 0, jump to the straight line the ring sits on (jz)</td></tr>
+</tbody></table>
+<p>This picture is also the smallest loop.  It means the following; popping the empty stack gives 0, so it is an infinite loop.</p>
+<pre><code>loop:
+  jz loop</code></pre>
+<h3>call</h3>
+<p>A ring wound twice (crossing the straight line four times) is <code>call</code>.
+It pushes the next sign onto the call stack as the return address and jumps to the straight line the ring sits on.
+When the end of the line is reached, execution returns to the <code>call</code> and goes on from there.</p>
+<table>
+<thead><tr><th>sign</th><th>meaning</th></tr></thead>
+<tbody>
+<tr><td><img src="docs/call-loop.png" alt=""></td><td>push the next sign as the return address and jump to the straight line the ring sits on (call)</td></tr>
+</tbody></table>
+<p>This is the ring of the jump example, wound twice, and the smallest example of a call.  It means the following.  It simply calls itself, so the call stack overflows.
+Since the call stack lives on the Rust heap, however, it keeps running until memory is exhausted.</p>
+<pre><code>f:
+  call f</code></pre>
+<h3>Termination</h3>
+<p>There is no sign for it.  When the end of the line is reached,</p>
+<ul>
+<li>if the call stack is not empty, execution returns to the return address (<code>ret</code>);</li>
+<li>if it is empty, the program stops (<code>halt</code>).</li>
+</ul>
+<h3>The signs at a glance</h3>
+<p class="figure"><img src="docs/signs-table.png" alt="docs/signs-table.png"></p>
+<table>
+<thead><tr><th>what is seen</th><th>up</th><th>down</th><th>left</th><th>right</th></tr></thead>
+<tbody>
+<tr><td>a <strong>round</strong> top (the line turns smoothly)</td><td><code>push</code> (the number of humps)</td><td><code>pop</code></td><td><code>load</code></td><td><code>store</code></td></tr>
+<tr><td>a <strong>point</strong> (the line goes out to a tip and comes back)</td><td><code>add</code></td><td><code>sub</code></td><td><code>in</code></td><td><code>out</code></td></tr>
+<tr><td>an <strong>eye</strong> (the line crosses itself and closes a small loop)</td><td><code>mul</code></td><td><code>div</code></td><td>(error)</td><td>(error)</td></tr>
+<tr><td>a <strong>ring</strong> (a curve crossing a straight line)</td><td>wound once: <code>jz</code>; wound twice: <code>call</code></td><td></td><td></td><td></td></tr>
+<tr><td>a straight line</td><td>nothing</td><td></td><td></td><td></td></tr>
+</tbody></table>
+<h2>Examples</h2>
+<p>All the examples are in <code>examples/</code>.</p>
+<h3>star.svg</h3>
+<p>Prints one character, <code>*</code>.</p>
+<p class="figure"><img src="docs/star.png" alt="docs/star.png"></p>
+<p>From the left, the signs are <code>push 6; push 6; mul; push 6; add; out</code>.
+6 × 6 + 6 = 42 is the character code of <code>*</code>.</p>
+<p>The straight line between the two rows of humps separates the first <code>push 6</code> from the second.
+No separator is needed before or after <code>mul</code> (one may be put there all the same).</p>
+<h3>hello.svg</h3>
+<p>Prints &quot;Hello, world!&quot;.</p>
+<p class="figure"><img src="docs/hello.png" alt="docs/hello.png"></p>
+<p>Every character is &quot;make the number, then <code>out</code>&quot;.  For instance, <code>H</code> (72) is the part</p>
+<pre><code>∩∩_∩∩∩∩∩∩_∩∩∩∩∩∩ℓℓ&gt;</code></pre>
+<p>which is <code>push 2; push 6; push 6; mul; mul; out</code>, that is, 2 × 6 × 6 = 72.</p>
+<h3>yes.svg</h3>
+<p>Prints <code>y</code> and a newline for ever.</p>
+<p class="figure"><img src="docs/yes.png" alt="docs/yes.png"></p>
+<p>It means the following.</p>
+<pre><code>loop:
+  push 5
+  push 6
+  add
+  push 5
+  push 6
+  add
+  mul
+  out        ; (5 + 6) × (5 + 6) = 121
+  push 2
+  push 5
+  mul
+  out        ; 2 × 5 = 10
+  jz loop</code></pre>
+<h3>echo.svg</h3>
+<p>Copies standard input to standard output.</p>
+<p class="figure"><img src="docs/echo.png" alt="docs/echo.png"></p>
+<pre><code>loop:
+  in           ; read one byte (−1 at end of input)
+  push 1
+  store        ; keep it at address 1
+  push 1
+  load
+  push 1
+  load         ; take it back twice
+  push 1
+  add
+  jz done      ; +1 gives 0, i.e. end of input: go to done
+  out
+  push 1
+  push 1
+  sub
+  jz loop      ; 1 − 1 = 0, so this always jumps to loop
+done:
+  pop</code></pre>
+<p>There is no <code>dup</code>, so the value is stored at address 1 and loaded twice.
+There is no unconditional jump either, so a 0 is made as 1 − 1 before <code>jz</code>.</p>
+<h3>shout.svg</h3>
+<p>Copies standard input, turning a..z into capitals.</p>
+<p class="figure"><img src="docs/shout.png" alt="docs/shout.png"></p>
+<p>There is no comparison instruction, so the range test is a division: <code>(c − 97) / 26</code> is 0 exactly for <code>&#x27;a&#x27;</code>..<code>&#x27;z&#x27;</code>.</p>
+<pre><code>$ echo &#x27;Sving, the language of one stroke!&#x27; | sving examples/shout.svg
+SVING, THE LANGUAGE OF ONE STROKE!</code></pre>
+<h3>sort.svg</h3>
+<p>Prints the characters of standard input in order.  A counting sort: the cell at address <code>256 + c</code> counts the character c.</p>
+<p class="figure"><img src="docs/sort.png" alt="docs/sort.png"></p>
+<pre><code>$ echo -n &#x27;a stroke of the pen&#x27; | sving examples/sort.svg
+    aeeefhknooprstt</code></pre>
+<h3>fib.svg</h3>
+<p>Prints the Fibonacci numbers F(0) to F(100), one per line.</p>
+<p class="figure"><img src="docs/fib.png" alt="docs/fib.png"></p>
+<pre><code>$ sving examples/fib.svg
+0
+1
+1
+2
+3
+5
+8
+13
+21
+34
+*snip*
+135301852344706746049
+218922995834555169026
+354224848179261915075</code></pre>
+<p>The lower half of the picture is the subroutine that prints a number in decimal.  You can see it <code>call</code> itself for the upper digits.
+The subroutine is written at the very end of the line; you can also follow with the eye how it is skipped when the program ends.</p>
+<h3>primes.svg</h3>
+<p>The primes below 100, by trial division.  &quot;d × d &gt; n&quot; is tested as <code>n / (d × d)</code> being 0.</p>
+<p class="figure"><img src="docs/primes.png" alt="docs/primes.png"></p>
+<pre><code>$ sving examples/primes.svg | tr &#x27;\n&#x27; &#x27; &#x27;
+2 3 5 7 11 13 17 19 23 29 31 37 41 43 47 53 59 61 67 71 73 79 83 89 97</code></pre>
+<p>The decimal-printing subroutine of fib is at the end again.</p>
+<h3>pi.svg</h3>
+<p>Prints pi to 100 decimal places.</p>
+<p class="figure"><img src="docs/pi.png" alt="docs/pi.png"></p>
+<p>Since the integers have no upper limit, the series is simply summed in integers scaled by 10¹⁰⁹, until a term becomes 0.</p>
+<pre><code>π = 2 (1 + 1/3 + 1·2/(3·5) + 1·2·3/(3·5·7) + …)     each term is the previous one times k / (2k+1)</code></pre>
+<pre><code>$ sving examples/pi.svg
+3.1415926535897932384626433832795028841971693993751058209749445923078164062862089986280348253421170679</code></pre>
+<p><code>e.svg</code> prints e to 100 places in the same way.</p>
+<h3>mandelbrot.svg</h3>
+<p>Draws the Mandelbrot set in 64 × 25 characters.  The coordinates are integers scaled by 256 (fixed point).</p>
+<p class="figure"><img src="docs/mandelbrot.png" alt="docs/mandelbrot.png"></p>
+<pre><code>$ sving examples/mandelbrot.svg
+                                             ...#.#..           
+                                           .....#....           
+                                        ......#####...          
+                                    ..........######.......     
+                                  ........#...#####....#....... 
+                               ......####################.####. 
+                             ........#######################... 
+                 ..................##########################...
+                 ........#........#############################.
+                .....#########...#############################..
+              ......###########..############################...
+       .........#.#.#########################################.. 
+ ##########################################################.... 
+       .........#...#########################################.. 
+              ......############.############################...
+                .....#########...#############################..
+                 .........#.......############################..
+                 ..................##########################...
+                             ........#######################....
+                                .....####################.###.. 
+                                  ........##.######..#.#....... 
+                                    ..........######.......     
+                                        ......#####....         
+                                            .........           
+                                             .....#..           </code></pre>
+<h3>bf.svg</h3>
+<p>A brainfuck interpreter.  Standard input is <strong>the brainfuck source, a <code>!</code>, and then the input of that program</strong>.
+It consists of 612 instructions and 55 rings.</p>
+<p class="figure"><img src="docs/bf.png" alt="docs/bf.png"></p>
+<p>Addresses 11 to 15 hold PC, END, PTR, DEP and TMP; the source is stored from address 32 upward, and the tape from address −1 downward.
+The main loop reads the instruction at PC and <strong>calls all eight handlers</strong> (there is no computed jump).
+Each handler returns at once unless the character is its own.</p>
+<pre><code>$ echo &#x27;++++++++[&gt;++++[&gt;++&gt;+++&gt;+++&gt;+&lt;&lt;&lt;&lt;-]&gt;+&gt;+&gt;-&gt;&gt;+[&lt;]&lt;-]&gt;&gt;.&gt;---.+++++++..+++.&gt;&gt;.&lt;-.&lt;.+++.------.--------.&gt;&gt;+.&gt;++.&#x27; | sving examples/bf.svg
+Hello World!
+$ echo &#x27;,[.[-],]!Sving reads stdin.&#x27; | sving examples/bf.svg
+Sving reads stdin.</code></pre>
+<p>A PNG rendering of this SVG (4537 × 22450 pixels) can also be read and run, in about a second.</p>
+<h3>Other examples</h3>
+<table>
+<thead><tr><th>file</th><th>what it does</th></tr></thead>
+<tbody>
+<tr><td><code>abc.svg</code></td><td>prints the alphabet</td></tr>
+<tr><td><code>fact.svg</code></td><td>100! (158 digits)</td></tr>
+<tr><td><code>collatz.svg</code></td><td>the Collatz sequence from 27</td></tr>
+<tr><td><code>sierpinski.svg</code></td><td>the Sierpinski triangle</td></tr>
+<tr><td><code>e.svg</code></td><td>e to 100 decimal places</td></tr>
+<tr><td><code>fizzbuzz.svg</code></td><td>FizzBuzz</td></tr>
+</tbody></table>
+<h2>Reference implementation</h2>
+<p>This section describes the attached reference implementation.</p>
+<h3>The interpreter</h3>
+<p>The reference implementation, <code>sving</code>, is written in Rust.  It builds with Rust 1.75 (the cargo of Ubuntu 24.04).</p>
+<pre><code>$ cargo build --release
+$ export PATH=$PWD/target/release:$PATH</code></pre>
+<p>Run it like this:</p>
+<pre><code>$ sving examples/hello.svg
+Hello, world!</code></pre>
+<p>The main options of <code>sving</code>:</p>
+<pre><code>--dump          print the signs read, with their coordinates, on stderr
+--list          print just the instructions on stderr (the same for an SVG and for a picture of it)
+--show[=COLS]   draw the line as ASCII art on stderr
+--trace         print the stack after every instruction on stderr
+--no-run        read only, do not run
+--max-steps N   stop after N instructions</code></pre>
+<p>To begin with, try <code>sving --no-run --dump examples/star.svg</code> with <code>examples/star.svg</code> open in a browser beside it.</p>
+<pre><code>$ sving --no-run --dump examples/star.svg
+unit  U = 11.9987   line width 3.00 (0.25U)   6 instructions
+
+    0  push 6   ∩∩∩∩∩∩     at (51.1, 94.6)
+    1  push 6   ∩∩∩∩∩∩     at (265.5, 94.6)
+    2  mul      ℓ          at (442.5, 97.8)
+    3  push 6   ∩∩∩∩∩∩     at (470.9, 94.6)
+    4  add      ⋏          at (644.2, 87.3)
+    5  out      &gt;          at (678.7, 101.6)</code></pre>
+<h3>Implementation details</h3>
+<p><code>sving</code> tolerates some wobble in the angles when it decides the shape of the line.
+This is how it decides:</p>
+<table>
+<thead><tr><th></th><th>rule</th></tr></thead>
+<tbody>
+<tr><td>a straight line</td><td>a stretch with no bend for 1.7U or more</td></tr>
+<tr><td>a round top</td><td>with w₁ the width 0.15U below the top and w₂ the width 0.4U below it: w₂ ≥ 1.15U, 1.2 ≤ w₂/w₁ ≤ 2.0, and the line bends by less than 72° across the top</td></tr>
+<tr><td>a point</td><td>a dead end where the line turns back on itself (in an SVG, a joint where the direction changes by 155° or more; in a picture, a short dead end)</td></tr>
+<tr><td>an eye</td><td>the line crosses itself again within 8U, with no other crossing in between</td></tr>
+<tr><td>a flat valley</td><td>the width 0.4U above the bottom is 1.2U or more</td></tr>
+</tbody></table>
+<p>So a round top is recognised by its form, not its size: the top of a circle has w₂/w₁ of about 1.5, the tip of a corner is too narrow, and a flat roof has w₂/w₁ close to 1.
+No angle is measured, no amount of turning is summed, and no lengths of strokes are compared.</p>
+<h3>Experimental: reading from a picture</h3>
+<p>Since <code>sving</code> reads the <code>&lt;path&gt;</code> of an SVG file, it inevitably uses the order in which the line was written.
+The meaning of a Sving program, however, is determined by what can be seen alone.
+So in principle a program can be run after the SVG has been rasterised to a PNG or another bitmap.</p>
+<p>The current reference implementation supports reading Sving programs from PNG files experimentally.
+The pictures in this document (<code>docs/*.png</code>, except the table of signs) are such PNG files, and <code>sving</code> runs them as they are:</p>
+<pre><code>$ sving docs/star.png
+*
+$ echo &#x27;Sving, the language of one stroke!&#x27; | sving docs/shout.png
+SVING, THE LANGUAGE OF ONE STROKE!
+$ sving docs/pi.png
+3.1415926535897932384626433832795028841971693993751058209749445923078164062862089986280348253421170679</code></pre>
+<p>Given a PNG, it thins the ink down to a line one pixel wide, turns the skeleton into a graph (end points, forks and crossings, and the lines between them), and walks it from the end that has the circle.  At a crossing it only &quot;sorts the four branches by angle and leaves by the one opposite to the one it came by&quot;.</p>
+<p>With its current accuracy, however, a Sving program handwritten on paper cannot be read reliably.
+We hope that a more accurate implementation that can do so will appear some day.</p>
+<h3>The assembler</h3>
+<p><code>sasm2svg</code> is an assembler that generates Sving <code>.svg</code> files.
+It turns a listing of instructions in a <code>.sasm</code> file into a one-stroke SVG file.</p>
+<pre><code>.title TEXT     a comment at the top of the SVG       .unit N    .row-width N    .max-band N
+.equ NAME EXPR  a constant                            macro NAME a b ... / end   (refer to $a)
+NAME:           a label, the target of a jump
+push N / lit N  push N (lit expands to a short expression of push, add, mul and sub)
+say &quot;text&quot;      lit + out for every byte
+pop add sub mul div load store in out
+jz LABEL / call LABEL
+
+Built-in macros (operations that have no sign):
+  dup swap over drop   use memory cells 1 and 2 as scratch
+  mod                  a − (a ÷ b) × b
+  jmp LABEL            make a 0 and jz (an unconditional jump)
+  jnz LABEL            jz over one instruction, then jmp (jump unless 0)
+  halt / ret           jmp to the end of the line</code></pre>
+<p>All the attached <code>.svg</code> files were generated with this assembler.  The <code>.sasm</code> file that <code>examples/X.svg</code> was made from is <code>sasm/X.sasm</code>.</p>
+<h3>Inspiration, and related languages</h3>
+<p>Sving was designed with shorthand in mind.  As far as we could find, there is no other esolang that reads the shape of a single line as its instructions.</p>
+<ul>
+<li><strong>Befunge</strong>: the original two-dimensional programming language.  Sving takes a vector image as its program.</li>
+<li><strong>Piet</strong>: a language whose program is a picture.  Sving reads the shape of a line, not pixels.</li>
+<li><strong>Shapes</strong>: a language whose program is a picture of figures (circles, squares, and so on) connected by lines.  The instructions are decided by the kind of figure; the lines only show which figure is connected to which.  In Sving, the line itself is the instructions.</li>
+<li><strong>Wierd</strong>: a language in which the <strong>angles of bends</strong> in a (textual) wire carry meaning.  It is the closest in concept to Sving, but Sving does not read the angles themselves: it decides the instructions by the shape of the line alone.</li>
+</ul>
+<h2>About the name</h2>
+<p>&quot;Sving&quot; is the Norwegian word corresponding to &quot;swing&quot;.
+It also means a flourish in a signature or in handwriting (what is called a &quot;paraph&quot; in English).</p>
+</body>
+</html>

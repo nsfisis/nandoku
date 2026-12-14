@@ -1,0 +1,34 @@
+; examples/collatz.svg -- the Collatz sequence from 27: halve an even
+; number, triple an odd one and add 1, until 1 is reached (111 steps).
+.title the Collatz sequence from 27, down to 1
+.equ N 3
+macro get a
+  lit $a load
+end
+macro set a
+  lit $a store
+end
+  lit 27 set N
+loop:
+  get N call pnum
+  lit 10 out
+  get N lit 1 sub jz end
+  get N get N push 2 div push 2 mul sub jz even      ; n mod 2
+  get N push 3 mul lit 1 add set N
+  jmp loop
+even:
+  get N push 2 div set N
+  jmp loop
+end:
+  halt
+
+pnum:                            ; ( n -- )  prints n in decimal
+  dup lit 10 div                 ; n q
+  dup jz pn_last
+  call pnum                      ; the upper digits
+  jmp pn_digit
+pn_last:
+  drop
+pn_digit:
+  dup lit 10 div lit 10 mul sub  ; n mod 10
+  lit 48 add out

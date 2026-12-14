@@ -1,0 +1,3 @@
+; examples/sving.svg -- prints the name of the language.  No jumps.
+.title prints the name of the language
+  say "Sving\n"

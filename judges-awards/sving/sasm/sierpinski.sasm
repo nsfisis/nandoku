@@ -1,0 +1,41 @@
+; examples/sierpinski.svg -- the Sierpinski triangle, 32 rows.
+; It is Pascal's triangle, with "*" for the odd numbers.  The row is kept
+; in memory from address 100, and updated in place from the right.
+.title the Sierpinski triangle: the odd numbers of the Pascal triangle
+.equ ROW  3
+.equ I    4
+.equ BASE 100
+macro get a
+  lit $a load
+end
+macro set a
+  lit $a store
+end
+  push 1 lit BASE store          ; the first row is 1
+  lit 0 set ROW
+row:
+  lit 0 set I
+cell:
+  get I lit BASE add load
+  dup push 2 div push 2 mul sub  ; v mod 2
+  jz blank
+  lit '*' out
+  jmp printed
+blank:
+  lit 32 out
+printed:
+  get I get ROW sub jz eol
+  get I lit 1 add set I
+  jmp cell
+eol:
+  lit 10 out
+  get ROW lit 1 add set I        ; the next row: c[i] += c[i-1], from the right
+next:
+  get I lit BASE add load
+  get I lit BASE-1 add load
+  add
+  get I lit BASE add store
+  get I lit 1 sub set I
+  get I jnz next
+  get ROW lit 1 add set ROW
+  get ROW lit 32 sub jnz row

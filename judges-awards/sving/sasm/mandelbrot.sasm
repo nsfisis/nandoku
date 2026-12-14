@@ -1,0 +1,53 @@
+; examples/mandelbrot.svg -- the Mandelbrot set, 64 x 25 characters.
+; Fixed point: every coordinate is an integer, 256 times the real value.
+;   c = (-2 + col * 10/256) + (-252/256 + row * 21/256) i
+;   z = z * z + c, at most 24 times, until |z|^2 >= 4
+; "#" where z never left, "." where it took more than 5 steps to leave.
+.title the Mandelbrot set, 64 x 25, in fixed point (1.0 is 256)
+.equ S    256
+.equ ROW  11
+.equ COL  12
+.equ CX   13
+.equ CY   14
+.equ ZX   3
+.equ ZY   4
+.equ XX   5
+.equ YY   6
+.equ I    15
+macro get a
+  lit $a load
+end
+macro set a
+  lit $a store
+end
+  lit 0 set ROW
+row:
+  get ROW lit 21 mul lit 252 sub set CY
+  lit 0 set COL
+col:
+  get COL lit 10 mul lit 2*S sub set CX
+  lit 0 set ZX
+  lit 0 set ZY
+  lit 0 set I
+step:
+  get ZX get ZX mul lit S div set XX
+  get ZY get ZY mul lit S div set YY
+  get XX get YY add lit 4*S div jnz away    ; |z|^2 >= 4
+  get ZX get ZY mul lit S/2 div get CY add set ZY
+  get XX get YY sub get CX add set ZX
+  get I lit 1 add set I
+  get I lit 24 sub jnz step
+  lit '#' out
+  jmp drawn
+away:
+  get I lit 6 div jz soon
+  lit '.' out
+  jmp drawn
+soon:
+  lit 32 out
+drawn:
+  get COL lit 1 add set COL
+  get COL lit 64 sub jnz col
+  lit 10 out
+  get ROW lit 1 add set ROW
+  get ROW lit 25 sub jnz row

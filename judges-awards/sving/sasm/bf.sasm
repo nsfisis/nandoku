@@ -1,0 +1,147 @@
+; ---------------------------------------------------------------------------
+; brainfuck interpreter, written for the Sving machine.
+;   stdin = the brainfuck source, then '!' , then that program's own input
+;           (EOF also ends the source)
+; layout of the memory:
+;    11 PC    absolute address of the brainfuck instruction being run
+;    12 END   one past the last brainfuck instruction
+;    13 PTR   absolute address of the current brainfuck cell
+;    14 DEP   bracket-matching depth
+;    15 TMP   scratch (write cursor while loading the source)
+;     1, 2    scratch cells of the assembler's dup / swap / over
+;    32..     the brainfuck source, one byte per cell
+;    -1,-2..  the brainfuck tape (it grows toward -infinity, so '>' subtracts)
+; ---------------------------------------------------------------------------
+.title brainfuck interpreter
+.title stdin is the brainfuck program, then a "!", then that program input
+.title every jump is a ring drawn on the rule of the block it jumps to (wound twice: a call)
+.equ PC   11
+.equ END  12
+.equ PTR  13
+.equ DEP  14
+.equ TMP  15
+.equ PROG 32
+
+; ( -- v )  the variable at address a      ( v -- )  set it
+macro get a
+  lit $a load
+end
+macro set a
+  lit $a store
+end
+
+; ---- load the source ------------------------------------------------------
+  lit PROG set TMP
+  lit 1 lit 2 sub set PTR          ; the tape starts at address -1
+rdloop:
+  in
+  dup lit 1 add jz rddone          ; EOF
+  dup lit 33 sub jz rddone         ; '!'
+  get TMP store
+  get TMP lit 1 add set TMP
+  jmp rdloop
+rddone:
+  drop
+  lit PROG set PC
+  get TMP set END
+
+; ---- the fetch / dispatch loop -------------------------------------------
+run:
+  get PC get END sub jz fin
+  get PC load                    ; c = the brainfuck instruction
+  dup call h_plus
+  dup call h_minus
+  dup call h_right
+  dup call h_left
+  dup call h_dot
+  dup call h_comma
+  dup call h_open
+  dup call h_close
+  drop
+  get PC lit 1 add set PC
+  jmp run
+fin:
+  halt
+
+; ---- handlers.  Each is entered with a copy of c and returns at once
+;      unless c is its own character. ---------------------------------------
+h_plus:                                ; '+'
+  lit 43 sub jnz hp_out
+  get PTR load lit 1 add get PTR store
+hp_out:
+  ret
+
+h_minus:                               ; '-'
+  lit 45 sub jnz hm_out
+  get PTR load lit 1 sub get PTR store
+hm_out:
+  ret
+
+h_right:                               ; '>'
+  lit 62 sub jnz hr_out
+  get PTR lit 1 sub set PTR
+hr_out:
+  ret
+
+h_left:                                ; '<'
+  lit 60 sub jnz hl_out
+  get PTR lit 1 add set PTR
+hl_out:
+  ret
+
+h_dot:                                 ; '.'
+  lit 46 sub jnz hd_out
+  get PTR load out
+hd_out:
+  ret
+
+h_comma:                               ; ','  (at EOF the cell is left alone)
+  lit 44 sub jnz hc_out
+  in
+  dup lit 1 add jz hc_eof
+  get PTR store
+  jmp hc_out
+hc_eof:
+  drop
+hc_out:
+  ret
+
+h_open:                                ; '['
+  lit 91 sub jnz ho_out
+  get PTR load jnz ho_out     ; cell != 0 : fall through into the body
+  push 1 set DEP
+ho_loop:
+  get PC lit 1 add set PC
+  get PC load
+  dup lit 91 sub jz ho_inc
+  dup lit 93 sub jz ho_dec
+  drop jmp ho_loop
+ho_inc:
+  drop get DEP lit 1 add set DEP
+  jmp ho_loop
+ho_dec:
+  drop get DEP lit 1 sub set DEP
+  get DEP jz ho_out
+  jmp ho_loop
+ho_out:
+  ret
+
+h_close:                               ; ']'
+  lit 93 sub jnz hx_out
+  get PTR load jz hx_out     ; cell == 0 : leave the loop
+  push 1 set DEP
+hx_loop:
+  get PC lit 1 sub set PC
+  get PC load
+  dup lit 93 sub jz hx_inc
+  dup lit 91 sub jz hx_dec
+  drop jmp hx_loop
+hx_inc:
+  drop get DEP lit 1 add set DEP
+  jmp hx_loop
+hx_dec:
+  drop get DEP lit 1 sub set DEP
+  get DEP jz hx_out
+  jmp hx_loop
+hx_out:
+  ret

@@ -1,0 +1,7 @@
+; examples/hello.svg -- "Hello, world!\n"
+;
+; No jumps, so the whole program is one block: the start circle and a few
+; rows of writing, to and fro.  Every byte is built from pushes (rows of ∩),
+; adds (⋏) and muls (a ⋏ with an eye on top), and printed with out (>).
+.title Hello, world!
+  say "Hello, world!\n"

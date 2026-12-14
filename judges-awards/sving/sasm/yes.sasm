@@ -1,0 +1,8 @@
+; examples/yes.svg -- prints "y" and a newline, for ever.
+; The stack is empty at the end of the loop, and popping an empty stack
+; gives 0: so a bare jz always jumps.
+.title YES: prints "y" for ever
+loop:
+  lit 'y' out
+  lit 10 out
+  jz loop

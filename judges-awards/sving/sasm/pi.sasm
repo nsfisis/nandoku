@@ -1,0 +1,44 @@
+; examples/pi.svg -- pi to 100 decimal places.
+;   pi = 2 * (1 + 1/3 + 1*2/(3*5) + 1*2*3/(3*5*7) + ...)
+; Every term is the one before, times k / (2k+1).  The terms are integers,
+; 10^109 times the real value, and the sum stops when a term is 0.  The sum
+; starts at -3, so that what is left is the digits after the point.
+.title pi to 100 decimal places
+.title pi = 2 (1 + 1/3 + 1*2/(3*5) + ...): each term is the last one, times k / (2k+1)
+.equ T 3
+.equ S 4
+.equ K 5
+macro get a
+  lit $a load
+end
+macro set a
+  lit $a store
+end
+  push 1 set T                   ; T = 10^109
+  lit 109 set K
+pow:
+  get T lit 10 mul set T
+  get K push 1 sub set K
+  get K jnz pow
+  lit 0 get T push 3 mul sub set S
+  get T push 2 mul set T         ; the first term is 2; K is 0
+sum:
+  get S get T add set S
+  get K push 1 add set K
+  get T get K mul get K push 2 mul push 1 add div set T
+  get T jnz sum
+  lit '3' out lit '.' out
+  get S lit 1000 dup dup mul mul div call pnum   ; without the last 9 digits
+  lit 10 out
+  halt
+
+pnum:                            ; ( n -- )  prints n in decimal
+  dup lit 10 div                 ; n q
+  dup jz pn_last
+  call pnum                      ; the upper digits
+  jmp pn_digit
+pn_last:
+  drop
+pn_digit:
+  dup lit 10 div lit 10 mul sub  ; n mod 10
+  lit 48 add out

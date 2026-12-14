@@ -1,0 +1,11 @@
+; examples/echo.svg -- copy stdin to stdout unchanged (cat).
+; One read, one write, and two rings: one on the rule of `done`, one on
+; the rule of `loop`.
+.title ECHO: copies stdin to stdout
+loop:
+  in
+  dup lit 1 add jz done      ; -1 means end of input
+  out
+  jmp loop
+done:
+  drop

@@ -1,0 +1,32 @@
+; examples/sort.svg -- copy stdin to stdout, with its characters in order.
+; A counting sort: the cell at address 256 + c counts the character c.
+.title SORT: copies stdin, its characters in order
+.equ C    3
+.equ K    4
+.equ P    5
+.equ BASE 256
+macro get a
+  lit $a load
+end
+macro set a
+  lit $a store
+end
+read:
+  in
+  dup lit 1 add jz count     ; -1 means end of input
+  lit BASE add set P
+  get P load lit 1 add get P store
+  jmp read
+count:
+  drop
+  lit 0 set C
+next:
+  get C lit BASE add load set K
+again:
+  get K jz none
+  get C out
+  get K lit 1 sub set K
+  jmp again
+none:
+  get C lit 1 add set C
+  get C lit 256 sub jnz next

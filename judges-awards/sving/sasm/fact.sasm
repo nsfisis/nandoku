@@ -1,0 +1,30 @@
+; examples/fact.svg -- 100!, all 158 digits of it.
+.title 100! (158 digits)
+.equ F 3
+.equ K 4
+macro get a
+  lit $a load
+end
+macro set a
+  lit $a store
+end
+  push 1 set F
+  lit 100 set K
+loop:
+  get F get K mul set F
+  get K lit 1 sub set K
+  get K jnz loop
+  get F call pnum
+  lit 10 out
+  halt
+
+pnum:                            ; ( n -- )  prints n in decimal
+  dup lit 10 div                 ; n q
+  dup jz pn_last
+  call pnum                      ; the upper digits
+  jmp pn_digit
+pn_last:
+  drop
+pn_digit:
+  dup lit 10 div lit 10 mul sub  ; n mod 10
+  lit 48 add out

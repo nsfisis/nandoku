@@ -1,0 +1,40 @@
+; examples/primes.svg -- the primes below 100, by trial division.
+; There is no comparison.  For numbers that are not negative, a / b is 0
+; exactly when a < b: that is the test "d * d > n".
+.title the primes below 100, by trial division
+.title a < b is tested as a / b == 0
+.equ N 3
+.equ D 4
+macro get a
+  lit $a load
+end
+macro set a
+  lit $a store
+end
+  push 2 set N
+next:
+  push 2 set D
+try:
+  get N get D get D mul div jz prime       ; d * d > n : no divisor found
+  get N get N get D div get D mul sub          ; n mod d
+  jz composite
+  get D lit 1 add set D
+  jmp try
+prime:
+  get N call pnum
+  lit 10 out
+composite:
+  get N lit 1 add set N
+  get N lit 100 sub jnz next
+  halt
+
+pnum:                            ; ( n -- )  prints n in decimal
+  dup lit 10 div                 ; n q
+  dup jz pn_last
+  call pnum                      ; the upper digits
+  jmp pn_digit
+pn_last:
+  drop
+pn_digit:
+  dup lit 10 div lit 10 mul sub  ; n mod 10
+  lit 48 add out

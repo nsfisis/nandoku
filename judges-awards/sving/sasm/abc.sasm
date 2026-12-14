@@ -1,0 +1,9 @@
+; examples/abc.svg -- prints the alphabet.  One loop; the letter is kept
+; on the stack.
+.title prints the alphabet
+  lit 'A'
+loop:
+  dup out
+  lit 1 add
+  dup lit 91 sub jnz loop         ; 91 is one past "Z"
+  lit 10 out

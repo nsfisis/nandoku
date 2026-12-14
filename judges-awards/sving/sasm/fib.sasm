@@ -1,0 +1,35 @@
+; examples/fib.svg -- the Fibonacci numbers F(0) .. F(100).
+; The machine's integers have no upper limit: F(100) has 21 digits.
+.title Fibonacci numbers, F(0) to F(100)
+.equ A 3
+.equ B 4
+.equ K 5
+macro get a
+  lit $a load
+end
+macro set a
+  lit $a store
+end
+  lit 0 set A
+  push 1 set B
+  lit 101 set K
+loop:
+  get A call pnum
+  lit 10 out
+  get A get B add                ; A + B
+  get B set A
+  set B
+  get K lit 1 sub set K
+  get K jnz loop
+  halt
+
+pnum:                            ; ( n -- )  prints n in decimal
+  dup lit 10 div                 ; n q
+  dup jz pn_last
+  call pnum                      ; the upper digits
+  jmp pn_digit
+pn_last:
+  drop
+pn_digit:
+  dup lit 10 div lit 10 mul sub  ; n mod 10
+  lit 48 add out

@@ -1,0 +1,33 @@
+[package]
+name = "sving"
+version = "0.1.0"
+edition = "2021"
+description = "Sving: the source code is one pen stroke"
+
+[lib]
+name = "sving"
+path = "src/lib.rs"
+
+[[bin]]
+name = "sving"
+path = "src/bin/sving.rs"
+
+[[bin]]
+name = "sasm2svg"
+path = "src/bin/sasm2svg.rs"
+
+[dependencies]
+num-bigint = "0.4"
+num-integer = "0.1"
+num-traits = "0.2"
+flate2 = "1"
+
+[features]
+# `cargo build --release --features zlib` links the zlib of the system (the
+# usual one) instead of the Rust one.  It needs a C compiler and the headers
+# of zlib.
+zlib = ["flate2/zlib"]
+
+[profile.release]
+opt-level = 3
+debug = false

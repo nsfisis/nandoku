@@ -1,0 +1,52 @@
+; examples/fizzbuzz.svg -- FizzBuzz, 1 to 100.
+; There is no remainder instruction, so two counters run down from 3 and
+; from 5.  Numbers are printed by `pnum`, which calls itself for the upper
+; digits.  `pnum` is the last thing written: the end of the line is its
+; return.
+.title FizzBuzz, 1 to 100
+.title the last block prints a number, and calls itself for the upper digits
+.equ N 3
+.equ F 4
+.equ B 5
+.equ P 6
+macro get a
+  lit $a load
+end
+macro set a
+  lit $a store
+end
+  push 1 set N
+  push 3 set F
+  push 5 set B
+loop:
+  lit 0 set P                    ; nothing printed for this number yet
+  get F lit 1 sub set F
+  get F jnz nofizz
+  say "Fizz"
+  push 3 set F
+  push 1 set P
+nofizz:
+  get B lit 1 sub set B
+  get B jnz nobuzz
+  say "Buzz"
+  push 5 set B
+  push 1 set P
+nobuzz:
+  get P jnz newline
+  get N call pnum
+newline:
+  lit 10 out
+  get N lit 1 add set N
+  get N lit 101 sub jnz loop
+  halt
+
+pnum:                            ; ( n -- )  prints n in decimal
+  dup lit 10 div                 ; n q
+  dup jz pn_last
+  call pnum                      ; the upper digits
+  jmp pn_digit
+pn_last:
+  drop
+pn_digit:
+  dup lit 10 div lit 10 mul sub  ; n mod 10
+  lit 48 add out

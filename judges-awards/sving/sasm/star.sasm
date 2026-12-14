@@ -1,0 +1,6 @@
+; examples/star.svg -- prints "*".
+; The whole program is four signs: 6 x 6 + 6 = 42, the code of "*".
+.title prints "*": 6 x 6 + 6 = 42
+  push 6 push 6 mul
+  push 6 add
+  out
