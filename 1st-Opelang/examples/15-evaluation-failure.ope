@@ -1,0 +1,7 @@
+(* 15. Changing evaluation order leaves a required subtree unevaluated. *)
+
+0 {;} 100 ;
+[a + b]{a x b}>(100) ;
+0 +
+0 {x} 0 +
+0 {x} 110

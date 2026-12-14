@@ -1,0 +1,7 @@
+(* 2. Swap 3 and 7 using a temporary variable. Return them as two digits: 73. *)
+left <- 3 ;
+right <- 7 ;
+temporary <- left ;
+left <- right ;
+right <- temporary ;
+left * 10 + right

@@ -1,0 +1,2 @@
+(* 5. Read up to eight bytes from stdin and copy them to stdout. Return the number written. *)
+1 ! (0 ? 8)

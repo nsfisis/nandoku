@@ -1,0 +1,5 @@
+(* 4. Pack three RGB components into a 24-bit integer. Result: 16744512. *)
+red <- 255 ;
+green <- 128 ;
+blue <- 64 ;
+(red << 16) | (green << 8) | blue

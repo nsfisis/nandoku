@@ -1,0 +1,3 @@
+(* 9. Unwrap the exception payload 404 and assign it to error. *)
+(error !?<- (1 ^! 404)) ;
+error

@@ -1,0 +1,4 @@
+(* 1. Variables and arithmetic. Convert 21 Celsius to Fahrenheit. Result: 69.8. *)
+celsius <- 21 ;
+fahrenheit <- celsius * 9 / 5 + 32 ;
+fahrenheit

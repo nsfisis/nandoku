@@ -1,0 +1,66 @@
+(* 13. Read two space-separated natural numbers and print their GCD as decimal digits and a newline. Loops use operator precedence and associativity; each enclosing operator is called once to scope the jumps. *)
+
+(* Parse the first ASCII number until a space. The external variable first accumulates digits across iterations. *)
+[
+  [right]{left firstDone right}>(-10) ;
+  [right]{left firstBack right}>(-10) ;
+  character <- ((0 ? 1), 0) @ 0 ;
+  (character - 32) {firstDone} -20 ;
+  first <- first * 10 + character - 48
+  firstBack
+  (0 <{firstBack} 0)
+  firstDone
+  0
+]{unused parseFirst ignored [first]}>(20) ;
+
+(* Parse the second ASCII number until EOF or LF. character * (character - 10) is zero for both. *)
+[
+  [right]{left secondDone right}>(-10) ;
+  [right]{left secondBack right}>(-10) ;
+  character <- ((0 ? 1), 0) @ 0 ;
+  (character * (character - 10)) {secondDone} -20 ;
+  second <- second * 10 + character - 48
+  secondBack
+  (0 <{secondBack} 0)
+  secondDone
+  0
+]{unused parseSecond ignored [second]}>(20) ;
+
+(* Replace (first, second) with (second, first mod second) until second is zero. Bitwise OR with zero truncates the quotient. *)
+[
+  [right]{left gcdDone right}>(-10) ;
+  [right]{left gcdBack right}>(-10) ;
+  second {gcdDone} -20 ;
+  quotient <- (first / second) | 0 ;
+  remainder <- first - quotient * second ;
+  first <- second ;
+  second <- remainder
+  gcdBack
+  (0 <{gcdBack} 0)
+  gcdDone
+  0
+]{unused calculateGcd ignored [first second]}>(20) ;
+
+(* Extract digits from right to left and prepend their ASCII codes. 0 # 0 creates an empty array. *)
+[
+  [right]{left printDone right}>(-10) ;
+  [right]{left printBack right}>(-10) ;
+  quotient <- (first / 10) | 0 ;
+  digit <- first - quotient * 10 ;
+  digits <- digit + 48, digits ;
+  first <- quotient ;
+  first {printDone} -20
+  printBack
+  (0 <{printBack} 0)
+  printDone
+  0
+]{unused printGcd ignored [first digits]}>(20) ;
+
+first <- 0 ;
+0 parseFirst 0 ;
+second <- 0 ;
+0 parseSecond 0 ;
+0 calculateGcd 0 ;
+digits <- 0 # 0 ;
+0 printGcd 0 ;
+1 ! digits, 10

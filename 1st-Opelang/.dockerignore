@@ -1,0 +1,16 @@
+.git
+.openai
+.agents
+.codex
+node_modules
+dist
+dist-cli
+coverage
+build
+outputs
+work
+.env*
+*.pem
+*.log
+.DS_Store
+*.tsbuildinfo

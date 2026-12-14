@@ -1,0 +1,3 @@
+(* 10. Define a pair b to combine tens a and ones b. *)
+[a * 10 + b]{a pair b}>(20) ;
+3 pair 7

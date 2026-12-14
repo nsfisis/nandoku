@@ -1,0 +1,18 @@
+(* 12. Echo stdin one byte at a time until EOF. Use x to jump forward and y to jump back, without recursion. *)
+
+(* Initially x and y are left-associative with the same precedence as ;. *)
+[right]{left x right}>(-10) ;
+[right]{left y right}>(-10) ;
+
+(* Append zero to the input array before taking its first element: the byte if present, or zero at EOF. *)
+byte <- ((0 ? 1), 0) @ 0 ;
+
+(* At EOF, lower x to skip output and the backward jump. *)
+byte {x} -20 ;
+1 ! (byte # 1)
+y
+
+(* Making y right-associative returns evaluation to input. Re-evaluating its definition resets it for the next iteration. *)
+(0 <{y} 0)
+x
+0

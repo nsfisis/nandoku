@@ -1,0 +1,4 @@
+(* 3. Replace the third element with 30. Result: [1, 2, 30, 4]. *)
+items <- 1, 2, 3, 4 ;
+items @ 2 <- 30 ;
+items

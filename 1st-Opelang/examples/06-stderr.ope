@@ -1,0 +1,2 @@
+(* 6. Write ERROR followed by a newline to stream 2. Return 6 bytes written. *)
+2 ! 69, 82, 82, 79, 82, 10

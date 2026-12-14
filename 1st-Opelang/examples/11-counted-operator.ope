@@ -1,0 +1,9 @@
+(* 11. Increment the external variable calls on each call. Result: [25, 19, 2]. *)
+calls <- 0 ;
+[
+  calls +<- 1 ;
+  a * 10 + b
+]{a counted b [calls]}>(20) ;
+first <- 2 counted 5 ;
+second <- 1 counted 9 ;
+first, second, calls
