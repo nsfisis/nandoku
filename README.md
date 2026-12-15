@@ -2,15 +2,18 @@
 
 The contest has ended. Thank you for all your submissions.
 
+Entries in this repository are archived as submitted. 
+For the latest version of each language, see the author's own repository (linked below where available.)
+
 ## Winners
 
 ### Top 5
 
-- 1st: Opelang "Least organized" - nakario
+- 1st: [Opelang](https://github.com/nakario/opelang) "Least organized" - nakario
 - 2st: MAGI "Most political" - Kensuke Imamura
 - 3rd(tie): Encoding fix "Best i18n" - Bulmenisaurus
 - 3rd(tie): 渠(Gjo) "Most literal" - Keita Oda
-- 5th: Selectional "Most volatile" - DNEK
+- 5th: [Selectional](https://github.com/dnek/selectional) "Most volatile" - DNEK
 
 Additionally, judge Shinichiro Hamaji will personally award 300,000 JPY to the 1st place winner.
 
@@ -25,9 +28,9 @@ Additionally, judge Shinichiro Hamaji will personally award 300,000 JPY to the 1
 
 - Heptapod - Nifu Sotobato
 - Simple - Keita Oda
-- .(period) - kg583
+- [.(period)](https://github.com/kg583/period) - kg583
 - Pollock - Nifu Sotobato
-- Stutter - omoikane
+- [Stutter](https://github.com/uguu-org/stutter) - omoikane
 
 ## Judges
 
