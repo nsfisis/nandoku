@@ -10,7 +10,7 @@ For the latest version of each language, see the author's own repository (linked
 ### Top 5
 
 - 1st: [Opelang](https://github.com/nakario/opelang) "Least organized" - nakario
-- 2st: MAGI "Most political" - Kensuke Imamura
+- 2st: [MAGI](https://github.com/nsfisis/magi-esolang) "Most political" - Kensuke Imamura
 - 3rd(tie): Encoding fix "Best i18n" - Bulmenisaurus
 - 3rd(tie): 渠(Gjo) "Most literal" - Keita Oda
 - 5th: [Selectional](https://github.com/dnek/selectional) "Most volatile" - DNEK
